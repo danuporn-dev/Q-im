@@ -201,6 +201,51 @@ export async function busy(button, action) {
   }
 }
 
+/**
+ * One line-icon set drawn for Q-im (24 px grid, 1.75 stroke, round ends), used everywhere instead of emoji and
+ * symbol characters (D47), on the customer and shop pages. The food kinds match FoodArt::KINDS.
+ */
+export const ICONS = {
+  home: 'M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z',
+  search: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5',
+  orders: 'M6.5 3.5h11v17l-2.75-1.75L12 20.5l-2.75-1.75L6.5 20.5zM9.5 8h5M9.5 11.5h5M9.5 15h3',
+  profile: 'M12 4a3.75 3.75 0 1 0 0 7.5A3.75 3.75 0 0 0 12 4zM5 20c.5-3.6 3.3-5.5 7-5.5s6.5 1.9 7 5.5',
+  bag: 'M5.5 8.5h13l-1 11a1 1 0 0 1-1 .9h-9a1 1 0 0 1-1-.9zM9 8.5V7a3 3 0 0 1 6 0v1.5',
+  bell: 'M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5h-14zM10 20.5a2 2 0 0 0 4 0',
+  clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2',
+  star: 'M12 3.8l2.5 5.1 5.6.8-4.05 3.95.95 5.6L12 16.6l-5 2.65.95-5.6L3.9 9.7l5.6-.8z',
+  heart: 'M12 19.5s-7.5-4.4-7.5-10A4.25 4.25 0 0 1 12 7a4.25 4.25 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10z',
+  back: 'M14.5 5.5 8 12l6.5 6.5',
+  plus: 'M12 5.5v13M5.5 12h13',
+  minus: 'M5.5 12h13',
+  check: 'M5.5 12.5l4 4 9-9',
+  pin: 'M12 20.5s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0c0 4.9-6.5 10.5-6.5 10.5zM12 7.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5z',
+  info: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.75v.5',
+  logout: 'M14 4.5h4a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9',
+  all: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
+  rice: 'M3.5 11.5h17a8.5 8.5 0 0 1-17 0zM6.5 11.5c.5-2.5 2.8-4 5.5-4s5 1.5 5.5 4M9 20h6',
+  noodle: 'M3.5 12h17a8.5 8.5 0 0 1-17 0zM7.5 12c0-2 1.5-2 1.5-4M11 12c0-2 1.5-2 1.5-4M14.5 3.5l5 6M17.5 3l3 4',
+  fried: 'M14.5 3.5a6 6 0 0 1 0 12c-1 0-1.9-.2-2.7-.6L8 18.7a2 2 0 1 1-2.7-2.7l3.8-3.8a6 6 0 0 1 5.4-8.7z',
+  drink: 'M6.5 8h11l-1.4 11.6a1 1 0 0 1-1 .9H8.9a1 1 0 0 1-1-.9zM5.5 8h13M12.5 8l2-4.5h3',
+  dessert: 'M7.5 10a4.5 4.5 0 0 1 9 0zM7.5 10 12 20.5 16.5 10',
+  sound: 'M4.5 9.5h3l4.5-4v13l-4.5-4h-3zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
+  mute: 'M4.5 9.5h3l4.5-4v13l-4.5-4h-3zM16 9.5l5 5M21 9.5l-5 5',
+  other: 'M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+};
+export function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+/** Rating as five stars drawn with the icon set; the number is in the label. */
+export const stars = (n) => h('span.stars', { role: 'img', 'aria-label': `${n} จาก 5 ดาว` }, [1, 2, 3, 4, 5].map((k) => h('span' + (k <= n ? '.on' : ''), {}, icon('star'))));
+
 export const loading = () => h('div.state', { role: 'status' }, h('div.spinner', { 'aria-hidden': 'true' }), 'กำลังโหลด…');
 export const empty = (text, ...extra) => h('div.state', {}, h('p.state-title', {}, text), extra);
 export const failed = (e, retry) => h('div.state', { role: 'alert' }, h('p.state-title', {}, 'โหลดไม่สำเร็จ'), h('p.muted', {}, e.message), h('button.btn.ghost', { type: 'button', onclick: retry }, 'ลองใหม่'));

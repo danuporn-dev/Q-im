@@ -403,6 +403,9 @@ video.scan { display: block; width: 100%; max-height: 50dvh; aspect-ratio: 4 / 3
 .payqr .qr { margin: 12px auto 0; }
 .payqr.expired .qr { opacity: .25; }
 .countdown b { font-size: var(--t3); font-variant-numeric: tabular-nums; }
+/* Icons inside a line of text (shop pages): the size of the text */
+.notice svg.i, .badge svg.i, p > svg.i { vertical-align: -3px; }
+.notice svg.i, .badge svg.i, p > svg.i { width: 16px; height: 16px; margin-right: 4px; }
 .notice.ok { background: var(--ok-bg, #e3f4e6); color: var(--ok, #1c6b2f); }
 @media (max-width: 359px) {
   .ticket { grid-template-columns: 1fr; }
@@ -416,7 +419,7 @@ video.scan { display: block; width: 100%; max-height: 50dvh; aspect-ratio: 4 / 3
 /* Merchant and admin */
 .bars { display: grid; gap: .35rem; margin-bottom: 1rem; }
 .bar { display: grid; grid-template-columns: 3.5rem 1fr 3rem; gap: .6rem; align-items: center; }
-.bar .track { background: var(--tint); border-radius: 6px; height: .9rem; overflow: hidden; }
+.bar .track { background: var(--tint); border-radius: var(--r-sm); height: .9rem; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--brand); }
 .bar b { text-align: right; font-variant-numeric: tabular-nums; }
 .desk { display: grid; grid-template-columns: 13.75rem 1fr; min-height: 100dvh; background: var(--surface); }
@@ -440,10 +443,10 @@ video.scan { display: block; width: 100%; max-height: 50dvh; aspect-ratio: 4 / 3
 .ocard > .row { margin-top: .5rem; }
 .ocard .btn { padding: .5rem .6rem; flex: 1 0 auto; white-space: nowrap; }
 .board { margin-top: .9rem; }
-.ocard .q { font-size: 1.35rem; font-weight: 700; color: var(--ink); }
+.ocard .q { font-size: var(--t3); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .grid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
 .stats { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 1rem; }
-.stat b { display: block; font-size: 1.5rem; color: var(--ink); }
+.stat b { display: block; font-size: var(--t3); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .tablewrap { overflow-x: auto; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); }
 table { width: 100%; border-collapse: collapse; }
 td { min-width: 84px; }
@@ -455,15 +458,16 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .filters > * { flex: 0 1 200px; margin: 0; }
 .filters > .btn { flex: none; }
 /* Shop pages (Figma 5001:9665, 12085, 12320, 12149): orange frame, peach panel, white sections */
-.shopdesk { background: var(--brand); }
+/* D47: the panel sits on the ink of the sidebar instead of an orange frame (box in box in box); orange stays for the actions and the current tab */
+.shopdesk { background: var(--ink); }
 .shopdesk .main { background: var(--tint); border-radius: var(--radius); margin: 12px; }
 .shopdesk .main .muted, .shopdesk .main small { color: var(--muted-on-tint); }
 .shopdesk .main .card .muted, .shopdesk .main .col .muted:not(.ocard .muted), .shopdesk .main .tablewrap .muted { color: var(--muted); }
 .shopdesk .main > .row.between:first-child { background: var(--white); border-radius: var(--r-sm); padding: .5rem .9rem; }
 .shopdesk .main > .row.between:first-child h1 { margin: 0; }
-.col { border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.col { border-radius: var(--radius); }
 .col > h2 { align-items: center; font-weight: 500; }
-.col > h2 > span { min-width: 1.6rem; height: 1.6rem; border-radius: 999px; background: var(--tint); color: var(--brand-text); font-size: .95rem; display: inline-grid; place-items: center; padding: 0 .4rem; }
+.col > h2 > span { min-width: 24px; height: 24px; border-radius: var(--r-sm); background: var(--tint); color: var(--brand-text); font-size: .95rem; display: inline-grid; place-items: center; padding: 0 .4rem; }
 .ocard .btn.danger.ghost { background: var(--quiet); color: var(--ink-2); border-color: transparent; }
 .ocard .btn.danger.ghost:hover:not(:disabled) { background: #9496aa; }
 .bellbox .btn.ghost { background: transparent; color: #e9eaf0; border-color: #4a4f66; }

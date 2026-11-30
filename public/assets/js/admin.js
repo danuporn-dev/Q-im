@@ -158,7 +158,7 @@ async function reports(main, from = today(), to = today()) {
       h('h2', {}, 'ตามวัน'), table(['วันที่', '#ออเดอร์', '#ยอด'], r.by_day.map((d) => h('tr', {}, h('td', {}, d.day), h('td.num', {}, d.orders), h('td.num', {}, baht(d.sales)))))) : empty('ไม่มียอดขายในช่วงนี้'));
 }
 
-const reviews = (main) => listing(main, 'รีวิว', '/admin/reviews', [], (data, reload) => table(['เวลา', 'ร้าน', 'ออเดอร์', 'คะแนน', 'ความคิดเห็น', 'สถานะ', ''], data.map((r) => h('tr', {}, h('td', {}, dateTime(r.created_at)), h('td', {}, r.shop_name), h('td', {}, r.order_no), h('td', {}, `★ ${r.rating}`), h('td', {}, r.comment || '–'), h('td', {}, onOff(!r.hidden, 'แสดง', 'ซ่อนอยู่')), h('td', {}, ghost(r.hidden ? 'เลิกซ่อน' : 'ซ่อน', async () => {
+const reviews = (main) => listing(main, 'รีวิว', '/admin/reviews', [], (data, reload) => table(['เวลา', 'ร้าน', 'ออเดอร์', 'คะแนน', 'ความคิดเห็น', 'สถานะ', ''], data.map((r) => h('tr', {}, h('td', {}, dateTime(r.created_at)), h('td', {}, r.shop_name), h('td', {}, r.order_no), h('td', {}, `${r.rating} จาก 5`), h('td', {}, r.comment || '–'), h('td', {}, onOff(!r.hidden, 'แสดง', 'ซ่อนอยู่')), h('td', {}, ghost(r.hidden ? 'เลิกซ่อน' : 'ซ่อน', async () => {
   const why = h('input', { required: true, minlength: 3, maxlength: 300 });
   if (await form(r.hidden ? 'เลิกซ่อนรีวิว' : 'ซ่อนรีวิว', [field('เหตุผล (บันทึกในประวัติ)', why)], () => patch(`/admin/reviews/${r.id}`, { hidden: !r.hidden, reason: why.value }))) await reload();
 }, r.hidden ? '' : '.danger'))))));

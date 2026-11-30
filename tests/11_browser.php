@@ -122,7 +122,7 @@ try {
     T::ok($b->sees('QR ไม่ตรงกับออเดอร์นี้'), 'wrong number is refused');
     $b->fill('dialog input[name=pickup_qr]', $qr);
     $b->click('ตรวจ', $dialog);
-    T::ok($b->sees('✓ QR ถูกต้อง') && $b->sees('ได้รับเงินแล้ว ฿45'), 'T16: right number asks the shop to confirm the money');
+    T::ok($b->sees('QR ถูกต้อง') && $b->sees('ได้รับเงินแล้ว ฿45'), 'T16: right number asks the shop to confirm the money');
     T::eq(['READY', 'UNPAID'], [Database::value('SELECT status FROM orders WHERE id = ?', [$handover]), Database::value('SELECT status FROM payments WHERE order_id = ?', [$handover])], 'T16: not completed or paid before that tap');
     $b->click('ได้รับเงินแล้ว', $dialog);
     T::ok($b->sees('ส่งมอบเรียบร้อย') && $b->until('!document.querySelector("dialog")'), 'the tap completes the hand-over');

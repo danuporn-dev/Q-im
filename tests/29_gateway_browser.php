@@ -91,7 +91,7 @@ try {
     $b->click('เข้าสู่ระบบ');
     T::ok($b->sees('ชำระแล้วออนไลน์'), 'board label: paid online');
     $b->click('ส่งมอบ');
-    T::ok($b->sees('✓ ชำระแล้ว สแกน QR เพื่อส่งมอบ'), 'hand-over knows it is paid');
+    T::ok($b->sees('ชำระแล้ว สแกน QR เพื่อส่งมอบ'), 'hand-over knows it is paid');
     $b->fill('dialog input[name=pickup_qr]', (string) Database::value('SELECT public_order_no FROM orders WHERE id = ?', [$order]));
     $b->click('ตรวจ', $dialog);
     T::ok($b->sees('ส่งมอบเรียบร้อย'), 'completed without a "money received" step');

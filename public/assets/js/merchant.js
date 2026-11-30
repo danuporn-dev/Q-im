@@ -1,4 +1,4 @@
-import { $, METHOD, api, askReason, badge, refundHelp, refundRow, baht, busy, changes, dateTime, dialog, empty, failed, field, get, h, loading, loginForm, patch, picture, poll, post, queueNo, setCsrf, setPoll, time, toast, today, vendor } from './core.js';
+import { $, METHOD, api, askReason, badge, icon, stars, refundHelp, refundRow, baht, busy, changes, dateTime, dialog, empty, failed, field, get, h, loading, loginForm, patch, picture, poll, post, queueNo, setCsrf, setPoll, time, toast, today, vendor } from './core.js';
 
 const app = $('#app');
 let me = null;
@@ -95,7 +95,7 @@ const soundButton = h('button.btn.ghost', { type: 'button', 'aria-pressed': 'fal
   }
   drawSound();
 } });
-const drawSound = () => { soundButton.setAttribute('aria-pressed', String(Boolean(audio))); soundButton.textContent = audio ? '🔊 เสียงเตือนเปิดอยู่' : '🔇 เปิดเสียงเตือน'; };
+const drawSound = () => { soundButton.setAttribute('aria-pressed', String(Boolean(audio))); soundButton.replaceChildren(icon(audio ? 'sound' : 'mute'), h('span', {}, audio ? 'เสียงเตือนเปิดอยู่' : 'เปิดเสียงเตือน')); };
 drawSound();
 
 function beep() {
@@ -128,7 +128,7 @@ function watchBell() {
     // "latest" grows whenever an order reaches the shop, also an online order that arrives when it is paid (D44).
     const { pending, latest } = await get(`/merchant/shops/${shop}/notifications`);
     if (shop !== shopId) return;
-    bellCount.textContent = `🔔 ออเดอร์ใหม่ ${pending}`;
+    bellCount.replaceChildren(icon('bell'), h('span', {}, `ออเดอร์ใหม่ ${pending}`));
     bellCount.classList.toggle('has', pending > 0);
     document.title = pending ? `(${pending}) Q-im ร้านค้า` : 'Q-im ร้านค้า';
     const last = lastAnnounced(shop);
@@ -181,9 +181,9 @@ function card(o, refresh, shop) {
     late ? h('p.notice', {}, o.status === 'PENDING' ? `รอยืนยันมา ${waited} นาที` : `พร้อมรับมา ${readyFor} นาที กรุณาตรวจสอบ`) : null,
     lines(o),
     h('div.row.between', {}, h('span.muted', {}, o.order_no), h('b.price', {}, baht(o.total))),
-    paidOnline ? h('p', {}, h('span.badge.ready', {}, '✓ ชำระแล้วออนไลน์'), ' ไม่ต้องเก็บเงิน')
+    paidOnline ? h('p', {}, h('span.badge.ready', {}, icon('check'), 'ชำระแล้วออนไลน์'), ' ไม่ต้องเก็บเงิน')
       : online ? h('p.muted', {}, 'ลูกค้าเลือกจ่ายออนไลน์ · ยังไม่ชำระ', o.status === 'READY' ? ' (รับเงินสดแทนได้)' : '')
-      : o.status === 'READY' ? h('p', {}, o.payment_status === 'PAID' ? `✓ ชำระแล้ว · ${METHOD[o.payment_method]}` : byTransfer ? 'ยังไม่ชำระ · ลูกค้าเลือก PromptPay' : 'ยังไม่ชำระ') : (byTransfer ? h('p.muted', {}, 'ลูกค้าเลือก PromptPay') : null),
+      : o.status === 'READY' ? h('p', {}, o.payment_status === 'PAID' ? [icon('check'), `ชำระแล้ว · ${METHOD[o.payment_method]}`] : byTransfer ? 'ยังไม่ชำระ · ลูกค้าเลือก PromptPay' : 'ยังไม่ชำระ') : (byTransfer ? h('p.muted', {}, 'ลูกค้าเลือก PromptPay') : null),
     o.refund_due ? h('p', {}, h('span.badge.bad', {}, 'รอคืนเงิน'), ' ดูหน้ารอคืนเงิน') : null,
     h('div.row', {}, buttons));
 }
@@ -230,7 +230,7 @@ async function pickup(o, refresh, button, askMethod) {
       const choice = askMethod ? h('fieldset', {}, h('legend', {}, 'รับเงินทางไหน'), Object.entries({ PAY_AT_STORE: 'เงินสดที่ร้าน', PROMPTPAY: 'PromptPay (เห็นยอดเข้าบัญชีแล้ว)' }).map(([value, label]) => h('label.check', {}, h('input', { type: 'radio', name: 'method', value, checked: method === value, onchange: () => { method = value; } }), label))) : '';
       const confirm = h('button.btn.block', { type: 'button', onclick: (e) => send({ ...verified, payment_received: true, ...(askMethod ? { method } : {}) }, e.currentTarget) }, `ได้รับเงินแล้ว ${baht(o.total)}`);
       payArea.replaceChildren(
-        h('p.notice', {}, body.pickup_qr ? '✓ QR ถูกต้อง' : 'ส่งมอบโดยไม่สแกน QR (บันทึกเหตุผลแล้วเมื่อยืนยัน)'),
+        h('p.notice', {}, body.pickup_qr ? [icon('check'), 'QR ถูกต้อง'] : 'ส่งมอบโดยไม่สแกน QR (บันทึกเหตุผลแล้วเมื่อยืนยัน)'),
         h('p', {}, 'เก็บเงินจากลูกค้า ', h('b.price', {}, baht(o.total)), ' แล้วกดยืนยัน'),
         byTransferNote(), choice,
         confirm,
@@ -279,7 +279,7 @@ async function pickup(o, refresh, button, askMethod) {
     reasonBox.append(h('summary', {}, 'ลูกค้าแสดง QR ไม่ได้'), h('form', { onsubmit: (e) => { e.preventDefault(); send({ override_reason: reason.value.trim() }, reasonButton); } },
       field('เหตุผลและวิธีที่ตรวจสอบ', reason, 'ระบบบันทึกไว้ให้ผู้ดูแลตรวจสอบ'), h('div.row.end', {}, reasonButton)));
     return [
-      h('p.notice', {}, paid ? '✓ ชำระแล้ว สแกน QR เพื่อส่งมอบ' : h('span', {}, 'ยอด ', h('b', {}, baht(o.total)), ' สแกน QR ก่อน แล้วยืนยันรับเงิน')),
+      h('p.notice', {}, paid ? [icon('check'), 'ชำระแล้ว สแกน QR เพื่อส่งมอบ'] : h('span', {}, 'ยอด ', h('b', {}, baht(o.total)), ' สแกน QR ก่อน แล้วยืนยันรับเงิน')),
       lines(o),
       scanArea, payArea, h('div', {}, reasonBox),
     ];
@@ -360,9 +360,9 @@ async function history(main, page = 1) {
 async function reviews(main, page = 1) {
   const { data, meta } = await api('GET', `/merchant/shops/${shopId}/reviews?page=${page}`);
   const pages = Math.max(1, Math.ceil(meta.total / meta.per_page));
-  main.replaceChildren(h('h1', {}, 'รีวิว'), h('p', {}, meta.review_count ? `คะแนนเฉลี่ย ★ ${Number(meta.rating).toFixed(1)} จาก ${meta.review_count} รีวิว` : 'ยังไม่มีรีวิว'),
+  main.replaceChildren(h('h1', {}, 'รีวิว'), h('p', {}, meta.review_count ? `คะแนนเฉลี่ย ${Number(meta.rating).toFixed(1)} จาก 5 · ${meta.review_count} รีวิว` : 'ยังไม่มีรีวิว'),
     h('p.muted', {}, 'ดูได้อย่างเดียว ไม่แสดงผู้เขียน หากรีวิวไม่เหมาะสมกรุณาแจ้งผู้ดูแล'),
-    data.length ? h('div.list', {}, data.map((r) => h('article.card', {}, h('div.row.between', {}, h('b', {}, '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating)), h('span.muted', {}, r.date)), r.comment ? h('p', {}, r.comment) : null))) : '',
+    data.length ? h('div.list', {}, data.map((r) => h('article.card', {}, h('div.row.between', {}, stars(r.rating), h('span.muted', {}, r.date)), r.comment ? h('p', {}, r.comment) : null))) : '',
     h('div.row.end', {}, h('button.btn.ghost', { type: 'button', disabled: page <= 1, onclick: () => reviews(main, page - 1) }, 'ก่อนหน้า'), `หน้า ${page} / ${pages}`, h('button.btn.ghost', { type: 'button', disabled: page >= pages, onclick: () => reviews(main, page + 1) }, 'ถัดไป')));
 }
 
@@ -470,7 +470,7 @@ async function editMenu(menu, categories, reload) {
     const drawGroups = () => groupBox.replaceChildren(...groups.map((g, gi) => h('fieldset', {}, h('legend', {}, 'กลุ่มตัวเลือก'),
       field('ชื่อกลุ่ม', h('input', { value: g.name, maxlength: 100, required: true, oninput: (e) => { g.name = e.target.value; } })),
       h('div.row', {}, h('div.grow', {}, field('เลือกอย่างน้อย', h('input', { type: 'number', min: 0, max: 30, value: g.min_select, oninput: (e) => { g.min_select = Number(e.target.value); } }))), h('div.grow', {}, field('สูงสุด', h('input', { type: 'number', min: 1, max: 30, value: g.max_select, oninput: (e) => { g.max_select = Number(e.target.value); } })))),
-      g.options.map((o, oi) => h('div.row', {}, h('input.grow', { 'aria-label': 'ชื่อตัวเลือก', value: o.name, maxlength: 100, required: true, oninput: (e) => { o.name = e.target.value; } }), h('input', { 'aria-label': 'ราคาเพิ่ม', style: 'width:90px', inputmode: 'decimal', value: o.price_delta, oninput: (e) => { o.price_delta = e.target.value; } }), h('button.icon', { type: 'button', 'aria-label': 'ลบตัวเลือก', onclick: () => { g.options.splice(oi, 1); drawGroups(); } }, '✕'))),
+      g.options.map((o, oi) => h('div.row', {}, h('input.grow', { 'aria-label': 'ชื่อตัวเลือก', value: o.name, maxlength: 100, required: true, oninput: (e) => { o.name = e.target.value; } }), h('input', { 'aria-label': 'ราคาเพิ่ม', style: 'width:90px', inputmode: 'decimal', value: o.price_delta, oninput: (e) => { o.price_delta = e.target.value; } }), h('button.icon.x', { type: 'button', 'aria-label': 'ลบตัวเลือก', onclick: () => { g.options.splice(oi, 1); drawGroups(); } }))),
       h('div.row', {}, h('button.btn.ghost', { type: 'button', onclick: () => { g.options.push({ name: '', price_delta: '0' }); drawGroups(); } }, 'เพิ่มตัวเลือก'), h('button.btn.danger.ghost', { type: 'button', onclick: () => { groups.splice(gi, 1); drawGroups(); } }, 'ลบกลุ่ม')))));
     drawGroups();
     const button = h('button.btn', { type: 'submit' }, 'บันทึก');
@@ -507,7 +507,7 @@ async function settings(main) {
     h('select', { 'aria-label': 'วัน', style: 'width:130px', onchange: (e) => { x.day_of_week = Number(e.target.value); } }, DAYS.map((d, n) => h('option', { value: n + 1, selected: n + 1 === x.day_of_week }, d))),
     h('input', { type: 'time', 'aria-label': 'เปิด', style: 'width:130px', value: x.open_time, required: true, oninput: (e) => { x.open_time = e.target.value; } }), 'ถึง',
     h('input', { type: 'time', 'aria-label': 'ปิด', style: 'width:130px', value: x.close_time, required: true, oninput: (e) => { x.close_time = e.target.value; } }),
-    h('button.icon', { type: 'button', 'aria-label': 'ลบช่วงเวลา', onclick: () => { hours.splice(i, 1); drawHours(); } }, '✕'))), hours.length ? '' : h('p.muted', {}, 'ไม่กำหนดเวลา = รับได้ตลอดเมื่อเปิดรับออเดอร์'));
+    h('button.icon.x', { type: 'button', 'aria-label': 'ลบช่วงเวลา', onclick: () => { hours.splice(i, 1); drawHours(); } }))), hours.length ? '' : h('p.muted', {}, 'ไม่กำหนดเวลา = รับได้ตลอดเมื่อเปิดรับออเดอร์'));
   drawHours();
   const button = h('button.btn', { type: 'submit' }, 'บันทึก');
   const num = (el) => (el.value === '' ? null : Number(el.value));
@@ -540,7 +540,7 @@ async function reports(main, from = today(), to = today()) {
     h('h2', {}, 'ยอดขายที่ชำระแล้ว'),
     h('div.stats', {}, [['today', 'วันนี้'], ['last7', '7 วันล่าสุด'], ['last30', '30 วันล่าสุด']].map(([k, label]) => stat(`${label} · ${r.periods[k].paid_orders} ออเดอร์`, baht(r.periods[k].sales)))),
     h('h2', {}, 'ช่วงวันที่เลือก'),
-    h('div.stats', {}, stat('ยอดขายที่ชำระแล้ว', baht(r.sales)), stat('สำเร็จ', r.completed), stat('ปฏิเสธ', r.rejected), stat('ยกเลิก', r.cancelled), stat('เวลาทำเฉลี่ย', r.avg_prep_minutes === null ? '–' : `${r.avg_prep_minutes} นาที`), stat(`คะแนนเฉลี่ย (ทุกช่วงเวลา) · ${r.review_count} รีวิว`, r.review_count ? `★ ${Number(r.rating).toFixed(1)}` : '–')),
+    h('div.stats', {}, stat('ยอดขายที่ชำระแล้ว', baht(r.sales)), stat('สำเร็จ', r.completed), stat('ปฏิเสธ', r.rejected), stat('ยกเลิก', r.cancelled), stat('เวลาทำเฉลี่ย', r.avg_prep_minutes === null ? '–' : `${r.avg_prep_minutes} นาที`), stat(`คะแนนเฉลี่ย (ทุกช่วงเวลา) · ${r.review_count} รีวิว`, r.review_count ? `${Number(r.rating).toFixed(1)} จาก 5` : '–')),
     h('h2', {}, 'ออเดอร์ตามชั่วโมง'), hourBars(r.by_hour),
     h('h2', {}, 'เมนูขายดี'), r.top_menus.length ? h('div.tablewrap', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'เมนู'), h('th.num', {}, 'จำนวน'))), h('tbody', {}, r.top_menus.map((m) => h('tr', {}, h('td', {}, m.name), h('td.num', {}, m.quantity)))))) : empty('ไม่มียอดขายในช่วงนี้'));
 }

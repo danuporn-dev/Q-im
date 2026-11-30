@@ -82,7 +82,7 @@
 
 webhook ต้องเป็น HTTPS ที่ Stripe เรียกถึง ถ้าสาธิตจากโน้ตบุ๊กให้ใช้ ngrok แบบ domain คงที่ เพื่อไม่ต้องแก้ใน Stripe ทุกครั้งที่เปิด
 
-1. เปิด server ที่รับเฉพาะ webhook (เส้นทางอื่นตอบ 404 หน้าเว็บ API และปุ่มเข้าสาธิตจึงไม่ถูกเปิดออกอินเทอร์เน็ต): `C:\xampp\php\php.exe -S 127.0.0.1:8080 -t public scripts\webhook-router.php` ถ้าจะสาธิตทั้งเว็บผ่าน ngrok ให้ทำตาม [demo.md](demo.md) หัวข้อ 5 แทน (VirtualHost port 8080 และ `DEMO_ACCESS_CODE`) **ห้ามชี้ ngrok ไปที่ port 80** เพราะจะเปิดทุกโฟลเดอร์ใน htdocs รวมถึง phpMyAdmin (`Require local` กันไม่ได้ เพราะ ngrok ส่งคำขอเข้ามาจาก 127.0.0.1)
+1. เปิด server ที่รับเฉพาะ webhook (เส้นทางอื่นตอบ 404 หน้าเว็บ API และปุ่มเข้าสาธิตจึงไม่ถูกเปิดออกอินเทอร์เน็ต): `C:\xampp\php\php.exe -S 127.0.0.1:8080 -t public scripts\webhook-router.php` หรือดับเบิลคลิก `scriptswebhook-tunnel.bat` (ตั้ง `NGROK_URL` ใน `.env` ก่อน) ซึ่งเปิด server นี้กับ ngrok คนละหน้าต่าง ต้องเปิดค้างไว้ทั้งสองหน้าต่าง ถ้าหน้าต่าง server ปิด ngrok จะตอบ 502 ถ้าจะสาธิตทั้งเว็บผ่าน ngrok ให้ทำตาม [demo.md](demo.md) หัวข้อ 5 แทน (VirtualHost port 8080 และ `DEMO_ACCESS_CODE`) **ห้ามชี้ ngrok ไปที่ port 80** เพราะจะเปิดทุกโฟลเดอร์ใน htdocs รวมถึง phpMyAdmin (`Require local` กันไม่ได้ เพราะ ngrok ส่งคำขอเข้ามาจาก 127.0.0.1)
 2. จอง domain คงที่ฟรีใน ngrok dashboard (Domains) แล้วเปิด ngrok ด้วย domain นั้นตามเอกสาร ngrok รุ่นที่ใช้อยู่ (ตรวจชื่อ option ในเอกสาร ngrok เพราะเปลี่ยนตามรุ่น)
 3. Stripe Dashboard (sandbox) › Developers › Webhooks › Add endpoint
    - URL: `https://<domain คงที่>/api/webhooks/stripe`

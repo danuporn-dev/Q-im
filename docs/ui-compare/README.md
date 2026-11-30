@@ -21,7 +21,11 @@ C:\xampp\php\php.exe scripts\ui-screenshots.php
 | รายละเอียดออเดอร์/ส่งมอบ | `figma/11-vendor-order.png` | `app/m02-handover-1280.png` |
 | สถิติร้าน | `figma/12-vendor-analytics.png` | `app/m03-reports-393.png`, `-1280` |
 | ตั้งค่าร้าน | `figma/13-vendor-settings.png` | `app/m04-settings-393.png`, `-1280` |
-| ไม่มีในดีไซน์ | – | `app/c09-notifications.png`, `c10-profile`, `m00-login`, `a01-overview-1280`, `a02-shops-1280` |
+| ไม่มีในดีไซน์ | – | `app/c09-notifications.png`, `c10-profile`, `c11-orders`, `c08b-track-ready-qr`, `c12-pay-online` (FakeGateway), `m00-login`, `a01-overview-1280`, `a02-shops-1280` |
+
+## ก่อนและหลังขัดเกลา (D47)
+
+`before/` คือภาพจาก commit `e148bd1` (เลย์เอาต์ D46 ก่อนตัดลายเซ็นงาน AI) ชื่อไฟล์ตรงกับ `app/` ที่เป็นภาพหลัง รายการสิ่งที่ตัดออกอยู่ใน D47 ของ [decisions.md](../decisions.md)
 
 ## จุดที่ต่างจาก Figma และเหตุผล
 

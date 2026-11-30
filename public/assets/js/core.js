@@ -81,16 +81,17 @@ export const METHOD = { PAY_AT_STORE: 'ชำระที่ร้าน (เง
 export const queueNo = (n) => 'Q-' + String(n).padStart(3, '0');
 
 export const STATUS = {
-  AWAITING_PAYMENT: ['รอชำระเงิน', 'wait', '฿'],
-  PENDING: ['รอร้านยืนยัน', 'wait', '…'],
-  ACCEPTED: ['รอทำอาหาร', 'info', '≡'],
-  PREPARING: ['กำลังทำ', 'info', '♨'],
-  READY: ['พร้อมรับ', 'ready', '✓'],
-  COMPLETED: ['รับแล้ว', 'done', '✓'],
-  REJECTED: ['ร้านปฏิเสธ', 'bad', '✕'],
-  CANCELLED: ['ยกเลิกแล้ว', 'bad', '✕'],
+  AWAITING_PAYMENT: ['รอชำระเงิน', 'wait'],
+  PENDING: ['รอร้านยืนยัน', 'wait'],
+  ACCEPTED: ['รอทำอาหาร', 'info'],
+  PREPARING: ['กำลังทำ', 'info'],
+  READY: ['พร้อมรับ', 'ready'],
+  COMPLETED: ['รับแล้ว', 'done'],
+  REJECTED: ['ร้านปฏิเสธ', 'bad'],
+  CANCELLED: ['ยกเลิกแล้ว', 'bad'],
 };
-export const badge = (status) => h('span.badge.' + (STATUS[status]?.[1] || 'done'), {}, h('span', { 'aria-hidden': 'true' }, STATUS[status]?.[2] || ''), ' ', STATUS[status]?.[0] || status);
+// A dot in the colour of the kind before the words, instead of a symbol character (D47).
+export const badge = (status) => h('span.badge.' + (STATUS[status]?.[1] || 'done'), {}, h('span.dot', { 'aria-hidden': 'true' }), STATUS[status]?.[0] || status);
 
 const ART = new URL('../images/art/', import.meta.url).href;
 const ART_KINDS = ['rice', 'noodle', 'fried', 'drink', 'dessert', 'other', 'shop'];
@@ -165,7 +166,7 @@ export function dialog(title, build) {
     const el = h('dialog', { 'aria-label': title });
     let result;
     const close = (value) => { result = value; el.close(); };
-    el.append(h('div.dialog-head', {}, h('h2', {}, title), h('button.icon', { type: 'button', 'aria-label': 'ปิด', onclick: () => close() }, '✕')), h('div.dialog-body', {}, build(close)));
+    el.append(h('div.dialog-head', {}, h('h2', {}, title), h('button.icon.x', { type: 'button', 'aria-label': 'ปิด', onclick: () => close() })), h('div.dialog-body', {}, build(close)));
     el.addEventListener('close', () => { el.remove(); resolve(result); });
     document.body.append(el);
     el.showModal();
@@ -201,8 +202,8 @@ export async function busy(button, action) {
 }
 
 export const loading = () => h('div.state', { role: 'status' }, h('div.spinner', { 'aria-hidden': 'true' }), 'กำลังโหลด…');
-export const empty = (text, ...extra) => h('div.state', {}, h('p', {}, text), extra);
-export const failed = (e, retry) => h('div.state', { role: 'alert' }, h('p', {}, e.message), h('button.btn.ghost', { type: 'button', onclick: retry }, 'ลองใหม่'));
+export const empty = (text, ...extra) => h('div.state', {}, h('p.state-title', {}, text), extra);
+export const failed = (e, retry) => h('div.state', { role: 'alert' }, h('p.state-title', {}, 'โหลดไม่สำเร็จ'), h('p.muted', {}, e.message), h('button.btn.ghost', { type: 'button', onclick: retry }, 'ลองใหม่'));
 
 // POLL_SECONDS of the server; null keeps the interval of each page.
 let pollEvery = null;

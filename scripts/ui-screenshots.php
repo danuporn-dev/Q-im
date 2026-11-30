@@ -96,11 +96,34 @@ try {
     $m->post("$a/merchant/orders/$mine/ready");
     $b->sees('รอร้านตรวจสอบยอด', 15);
     $shot($b, 'c08-track-ready', 393, 852);
+    // The pickup QR and the PromptPay QR further down the same page.
+    $b->js("document.querySelector('.pickup .qr')?.scrollIntoView({block:'start'})");
+    $shot($b, 'c08b-track-ready-qr', 393, 852);
     $b->open("$base/customer/#/notifications");
     $b->sees('รับออเดอร์แล้ว');
     $shot($b, 'c09-notifications', 393, 852);
     $b->open("$base/customer/#/profile");
     $shot($b, 'c10-profile', 393, 852);
+    $b->open("$base/customer/#/orders");
+    $b->sees('ออเดอร์ของฉัน');
+    $shot($b, 'c11-orders', 393, 852);
+
+    // Online PromptPay at checkout (D44) on a second server with the FakeGateway of the tests: nothing reaches Stripe.
+    $fake = sys_get_temp_dir() . '/qim-fake-gateway-shots-' . getmypid() . '.json';
+    @unlink($fake);
+    $gw = Servers::start(8331, ['PAYMENT_MODE' => 'gateway', 'PAYMENT_GATEWAY' => 'fake', 'FAKE_GATEWAY_FILE' => $fake,
+        'STRIPE_WEBHOOK_SECRET' => 'whsec_test_' . bin2hex(random_bytes(16)), 'STRIPE_SECRET_KEY' => 'sk_test_FAKE' . bin2hex(random_bytes(8)), 'RATE_LIMIT_MULTIPLIER' => '1000']);
+    // Cookies do not depend on the port: the browser is still signed in as the same customer, whose cart is empty again.
+    $b->open("$gw/customer/#/shop/$shop");
+    $b->click('ข้าวกะเพราหมูสับ');
+    $b->click('เพิ่มลงตะกร้า', $dialog);
+    $b->sees('ตะกร้า 1 รายการ');
+    $b->open("$gw/customer/#/cart");
+    $b->until("document.querySelector('input[value=STRIPE_PROMPTPAY]')");
+    $b->js("document.querySelector('input[value=STRIPE_PROMPTPAY]').click()");
+    $b->click('ยืนยันออเดอร์');
+    $b->sees('จ่ายภายใน');
+    $shot($b, 'c12-pay-online', 393, 852);
 
     $b->open("$base/merchant/");
     $b->sees('รหัสผ่าน');

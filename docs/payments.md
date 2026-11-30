@@ -82,14 +82,14 @@
 
 webhook ต้องเป็น HTTPS ที่ Stripe เรียกถึง ถ้าสาธิตจากโน้ตบุ๊กให้ใช้ ngrok แบบ domain คงที่ เพื่อไม่ต้องแก้ใน Stripe ทุกครั้งที่เปิด
 
-1. ทำตาม [demo.md](demo.md) หัวข้อ 5 (VirtualHost port 8080, ห้ามเปิด port 80)
+1. เปิด server ที่รับเฉพาะ webhook (เส้นทางอื่นตอบ 404 หน้าเว็บ API และปุ่มเข้าสาธิตจึงไม่ถูกเปิดออกอินเทอร์เน็ต): `C:\xampp\php\php.exe -S 127.0.0.1:8080 -t public scripts\webhook-router.php` ถ้าจะสาธิตทั้งเว็บผ่าน ngrok ให้ทำตาม [demo.md](demo.md) หัวข้อ 5 แทน (VirtualHost port 8080 และ `DEMO_ACCESS_CODE`) **ห้ามชี้ ngrok ไปที่ port 80** เพราะจะเปิดทุกโฟลเดอร์ใน htdocs รวมถึง phpMyAdmin (`Require local` กันไม่ได้ เพราะ ngrok ส่งคำขอเข้ามาจาก 127.0.0.1)
 2. จอง domain คงที่ฟรีใน ngrok dashboard (Domains) แล้วเปิด ngrok ด้วย domain นั้นตามเอกสาร ngrok รุ่นที่ใช้อยู่ (ตรวจชื่อ option ในเอกสาร ngrok เพราะเปลี่ยนตามรุ่น)
 3. Stripe Dashboard (sandbox) › Developers › Webhooks › Add endpoint
    - URL: `https://<domain คงที่>/api/webhooks/stripe`
    - Events: `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `payment_intent.processing`
 4. คัดลอก Signing secret (`whsec_...`) ใส่ `STRIPE_WEBHOOK_SECRET` ใน `.env` ห้ามส่งต่อหรือ commit
 5. ตั้ง `PAYMENT_MODE=gateway` และ `STRIPE_PLACEHOLDER_EMAIL` แล้วรัน `C:\xampp\php\php.exe scripts\migrate.php`
-6. ทดสอบ: สั่งออเดอร์แบบจ่ายออนไลน์ แล้วให้ร้านรับออเดอร์ กด "แสดง QR จ่าย" แล้วกดลิงก์หน้าทดสอบของ Stripe เลือก authorize หน้าออเดอร์ต้องขึ้น "ชำระแล้วออนไลน์" เอง และใน Stripe Dashboard › Webhooks ต้องเห็นการส่งที่ได้ 200
+6. ทดสอบ (D44): สั่งออเดอร์แบบจ่ายออนไลน์ หน้าออเดอร์แสดง QR ทันที กดลิงก์หน้าทดสอบของ Stripe เลือก authorize โดยไม่กด "ตรวจสถานะการชำระ" หน้าออเดอร์ต้องขึ้น "ชำระแล้วออนไลน์" เอง ออเดอร์ขึ้นบอร์ดร้านเป็นออเดอร์ใหม่ และใน Stripe Dashboard › Webhooks ต้องเห็นการส่งที่ได้ 200
 
 ระบบตอบ webhook ดังนี้:
 
@@ -147,7 +147,7 @@ C:\xampp\php\php.exe scripts\stripe-sandbox-e2e.php
 
 ยังไม่ได้ทดสอบกับ Stripe จริง:
 
-- การส่ง webhook จริงจาก Stripe (ต้องมี URL สาธารณะ เช่น ngrok)
+- ออเดอร์ที่ไปถึงร้านด้วย webhook จริงของ `payment_intent.succeeded` (ตรวจแล้วเฉพาะว่า webhook จริงจาก Stripe ผ่าน ngrok และ `scripts/webhook-router.php` มาถึงและผ่านการตรวจลายเซ็น: `payment_intent.canceled` ของ PaymentIntent ทดสอบได้ 200 ลายเซ็นปลอมได้ 400 เมื่อ 2026-11-30)
 - การจ่ายล้มเหลวบนหน้าทดสอบ และการหมดเวลากับ Stripe จริง
 - การสแกนด้วยแอปธนาคารจริง
 - การคืนเงิน

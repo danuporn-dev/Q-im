@@ -140,6 +140,8 @@ const ICONS = {
   bell: 'M12 3a6 6 0 0 0-6 6v4l-2 3v1h16v-1l-2-3V9a6 6 0 0 0-6-6m-2 16a2 2 0 0 0 4 0z',
   clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m-1 3v6.4l4.8 2.9 1-1.7-3.8-2.3V7z',
   star: 'M12 2.5l2.9 6.2 6.8.7-5.1 4.6 1.4 6.7L12 17.3l-6 3.4 1.4-6.7-5.1-4.6 6.8-.7z',
+  heart: 'M12 20.3 10.6 19C5.6 14.5 2.5 11.7 2.5 8.3 2.5 5.6 4.6 3.5 7.3 3.5c1.8 0 3.5.9 4.7 2.3 1.2-1.4 2.9-2.3 4.7-2.3 2.7 0 4.8 2.1 4.8 4.8 0 3.4-3.1 6.2-8.1 10.7z',
+  all: 'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',
 };
 function icon(name) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -153,7 +155,14 @@ function icon(name) {
   return svg;
 }
 
-const TABS = [['home', '#/', 'หน้าหลัก'], ['search', '#/search', 'ค้นหา'], ['orders', '#/orders', 'ออเดอร์'], ['profile', '#/profile', 'โปรไฟล์']];
+// The cart sits in the middle of the tab bar as a raised round button (D46).
+const TABS = [['home', '#/', 'หน้าหลัก'], ['search', '#/search', 'ค้นหา'], ['cart', '#/cart', 'ตะกร้า'], ['orders', '#/orders', 'ออเดอร์'], ['profile', '#/profile', 'โปรไฟล์']];
+
+const cartTab = (current) => {
+  const n = cart?.count || 0;
+  return h('a.tabcart', { href: '#/cart', 'aria-current': current ? 'page' : null, 'aria-label': `ตะกร้า ${n} รายการ` },
+    h('span.tabcart-btn', { 'aria-hidden': 'true' }, icon('bag'), n ? h('span.count', {}, n > 99 ? '99+' : n) : null), h('span', { 'aria-hidden': 'true' }, 'ตะกร้า'));
+};
 
 function frame(tab, content, hideCart = false) {
   const showCart = !hideCart && cart?.count > 0;
@@ -162,7 +171,7 @@ function frame(tab, content, hideCart = false) {
     demoBar(),
     h('main.shell', {}, content),
     showCart ? h('div.cartbar', {}, h('a.btn', { href: '#/cart' }, h('span', {}, `ตะกร้า ${cart.count} รายการ`), h('span', {}, baht(cart.total)))) : '',
-    h('nav.tabbar', { 'aria-label': 'เมนูหลัก' }, TABS.map(([k, href, label]) => h('a', { href, 'aria-current': k === tab ? 'page' : null }, icon(k), label))),
+    h('nav.tabbar', { 'aria-label': 'เมนูหลัก' }, TABS.map(([k, href, label]) => (k === 'cart' ? cartTab(k === tab) : h('a', { href, 'aria-current': k === tab ? 'page' : null }, icon(k), label)))),
   );
 }
 
@@ -192,7 +201,6 @@ async function route() {
 
 // ---- Discovery --------------------------------------------------------------
 
-const cartButton = () => h('a.icon.cartlink', { href: '#/cart', 'aria-label': `ตะกร้า ${cart?.count || 0} รายการ` }, icon('bag'), cart?.count ? h('span.count', { 'aria-hidden': 'true' }, cart.count > 99 ? '99+' : cart.count) : null);
 const longDate = () => new Date().toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' });
 /** Crowd level as three labelled steps with a marker; the level is also written out. */
 const crowdMeter = (level) => h('div.meter', { role: 'img', 'aria-label': CROWD[level] ? `ความหนาแน่น${CROWD[level][0]}` : 'ยังประเมินความหนาแน่นไม่ได้' },
@@ -220,19 +228,20 @@ async function loadFavs() {
   const data = await get('/favorites');
   favs = { shops: new Set(data.shops.map((x) => x.id)), menus: new Set(data.menus.map((x) => x.id)) };
 }
-function heart(kind, id) {
-  const button = h('button.btn.ghost', { type: 'button', onclick: () => busy(button, async () => {
+/** A favourite toggle; with a name it is the round heart on a card (D46), otherwise a button with text. */
+function heart(kind, id, name) {
+  const button = h(name ? 'button.fav' : 'button.btn.ghost', { type: 'button', 'aria-label': name ? `รายการโปรด: ${name}` : null, onclick: () => busy(button, async () => {
     if (!(await requireLogin())) return;
     if (!favs) await loadFavs();
     const on = favs[kind].has(id);
     await api(on ? 'DELETE' : 'PUT', `/favorites/${kind}/${id}`);
     if (on) favs[kind].delete(id); else favs[kind].add(id);
     draw();
-  }) });
+  }) }, name ? icon('heart') : null);
   const draw = () => {
     const on = Boolean(favs?.[kind].has(id));
     button.setAttribute('aria-pressed', String(on));
-    button.textContent = on ? '♥ อยู่ในรายการโปรด' : '♡ เพิ่มในรายการโปรด';
+    if (!name) button.textContent = on ? '♥ อยู่ในรายการโปรด' : '♡ เพิ่มในรายการโปรด';
   };
   draw();
   return button;
@@ -298,7 +307,7 @@ const shopCard = (s) => h('a.item.stall' + (s.matched_menus ? '.compact' : '') +
 
 async function home(alive) {
   let category = '';
-  const list = h('div.list');
+  const list = h('div.cards');
   const changed = changes();
   const courtBox = h('label.pick');
   const crowdCard = h('section.crowdcard', { 'aria-live': 'polite' });
@@ -320,22 +329,26 @@ async function home(alive) {
     if (courtsChanged([courts, court.get()])) drawCourts(courts);
     const query = [courtQuery(), category ? `category=${encodeURIComponent(category)}` : ''].filter(Boolean).join('&');
     const shops = await get('/shops' + (query ? `?${query}` : ''));
-    if (changed(shops)) list.replaceChildren(...(shops.length ? shops.map(shopCard) : [empty('ยังไม่มีร้านในหมวดนี้')]));
+    // Cards in a grid with a heart, as the cards of the reference layout (D46).
+    if (changed(shops)) list.replaceChildren(...(shops.length ? shops.map((s) => h('div.cardwrap', {}, shopCard(s), heart('shops', s.id, s.name))) : [empty('ยังไม่มีร้านในหมวดนี้')]));
   };
-  const categories = await get('/categories');
+  const [categories] = await Promise.all([get('/categories'), loadFavs()]);
   await draw();
   if (!alive()) return;
-  const chips = h('div.chips', { role: 'group', 'aria-label': 'หมวดหมู่' });
-  const drawChips = () => chips.replaceChildren(...['', ...categories].map((c) => h('button.chip', { type: 'button', 'aria-pressed': String(c === category), onclick: (e) => busy(e.currentTarget, async () => { category = c; await draw(); drawChips(); }) }, c || 'ทั้งหมด')));
-  drawChips();
+  // Round category tiles: categories have no pictures, so the tile shows the first letter (D40 has no category art).
+  const cats = h('div.cats', { role: 'group', 'aria-label': 'หมวดหมู่' });
+  const letter = (c) => [...c.replace(/^[เแโใไ]/, '')][0] || '?';
+  const drawCats = () => cats.replaceChildren(...['', ...categories].map((c) => h('button.cat', { type: 'button', 'aria-pressed': String(c === category), onclick: (e) => busy(e.currentTarget, async () => { category = c; await draw(); drawCats(); }) },
+    h('span.catpic', { 'aria-hidden': 'true' }, c ? letter(c) : icon('all')), h('span', {}, c || 'ทั้งหมด'))));
+  drawCats();
   frame('home', [
-    h('header.topbar.homebar', {}, courtBox, h('div.row', {}, me ? bell() : null, me ? cartButton() : null)),
-    h('p.hello', {}, me ? ['สวัสดี ', h('b', {}, me.display_name)] : h('b.brand', {}, 'Q-im')),
-    h('p.banner', {}, h('strong', {}, 'สั่งก่อน ไม่ต้องยืนรอ'), ' เดินไปรับเมื่ออาหารเสร็จ'),
+    h('header.topbar.homebar', {}, h('p.hello', {}, me ? [h('span', {}, 'สวัสดี'), h('b', {}, me.display_name)] : h('b.brand', {}, 'Q-im')), me ? bell() : null),
+    courtBox,
     h('a.searchbar', { href: '#/search' }, icon('search'), h('span', {}, 'ค้นหาเมนูหรือร้าน')),
+    h('section.promo', {}, h('p', {}, h('strong', {}, 'สั่งก่อน ไม่ต้องยืนรอ'), h('span', {}, 'เดินไปรับเมื่ออาหารเสร็จ')), h('img.promo-art', { src: '../assets/images/art/rice.svg', alt: '', width: 400, height: 300 })),
     !me && config.dev_login && !config.liff_id ? demoLogin(route) : null,
     crowdCard,
-    h('h2.section', {}, 'หมวดหมู่'), chips,
+    h('h2.section', {}, 'หมวดหมู่'), cats,
     h('h2.section', {}, 'ร้านในโรงอาหาร'), list,
     h('p.muted', { style: 'margin-top:1rem' }, infoLinks(),
       // Licences of the demo photos (Wikimedia Commons, D41): a plain page outside the app.
@@ -377,11 +390,11 @@ async function shop(alive, id) {
   const status = h('p');
   const drawStatus = (x) => status.replaceChildren(openBadge(x), ' ', x.is_open ? `รอ ${x.waiting} คิว · ${eta(x.eta_minutes)} ` : 'ยังไม่รับออเดอร์ตอนนี้', x.is_open && x.crowd ? crowdBadge(x.crowd) : '');
   drawStatus(s);
-  const menuCard = (m) => h('button.item' + (m.available && s.is_open ? '' : '.off'), { type: 'button', disabled: !m.available, onclick: () => foodDetail(s, m) }, picture(m.image_url, m.name, 'pic', m.art), h('div.grow', {}, h('h3', {}, m.name), m.description ? h('div.muted', {}, m.description) : null, h('div.row.between', {}, h('span.price', {}, baht(m.price)), m.available ? null : h('span.badge.bad', {}, 'หมด'))));
+  const menuCard = (m) => h('button.item.dish' + (m.available && s.is_open ? '' : '.off'), { type: 'button', disabled: !m.available, onclick: () => foodDetail(s, m) }, picture(m.image_url, m.name, 'pic', m.art), h('div.grow', {}, h('h3', {}, m.name), m.description ? h('div.muted', {}, m.description) : null, h('div.row.between', {}, h('span.price', {}, baht(m.price)), m.available ? h('span.add', { 'aria-hidden': 'true' }, '+') : h('span.badge.bad', {}, 'หมด'))));
   const groups = [...data.categories, { id: null, name: 'อื่น ๆ' }].map((c) => [c, data.menus.filter((m) => m.category_id === c.id)]).filter(([, l]) => l.length);
   const render = () => frame('home', [header(s.name, '#/'), picture(s.image_url, s.name, 'hero', 'shop'), h('div.stack', { style: 'margin-top:.8rem' }, s.description ? h('p', {}, s.description) : null, h('p.muted', {}, s.food_court, s.location ? ` · ${s.location}` : ''), status,
     h('div.row.between', {}, h('a', { href: `#/reviews/${s.id}`, style: 'display:inline-flex;min-height:44px;align-items:center' }, ratingText(s)), heart('shops', s.id)),
-    groups.length ? groups.map(([c, l]) => h('section', {}, h('h2', {}, c.name), h('div.list', {}, l.map(menuCard)))) : empty('ร้านนี้ยังไม่มีเมนู'))]);
+    groups.length ? groups.map(([c, l]) => h('section', {}, h('h2', {}, c.name), h('div.dishes', {}, l.map(menuCard)))) : empty('ร้านนี้ยังไม่มีเมนู'))]);
   render();
   shopView = { id: s.id, render };
   stop = poll(async () => drawStatus(await get(`/shops/${id}`)), 10000);
@@ -474,11 +487,11 @@ async function cartPage(alive) {
     draw();
   });
   const draw = () => {
-    if (!cart.items.length) return frame('', [header('ตะกร้า', '#/'), empty('ยังไม่มีอาหารในตะกร้า', h('a.btn', { href: '#/' }, 'เลือกร้าน'))], true);
+    if (!cart.items.length) return frame('cart', [header('ตะกร้า', '#/'), empty('ยังไม่มีอาหารในตะกร้า', h('a.btn', { href: '#/' }, 'เลือกร้าน'))], true);
     const inputs = cart.items.map(toInput);
     const replaceQty = (n, q) => change(q < 1 ? inputs.filter((_, i) => i !== n) : inputs.map((x, i) => (i === n ? { ...x, quantity: q } : x)));
     const blocked = cart.has_problems || !cart.shop.is_open;
-    return frame('', [header('ตะกร้าและยืนยันออเดอร์', `#/shop/${cart.shop.id}`), h('h2', {}, cart.shop.name),
+    return frame('cart', [header('ตะกร้าและยืนยันออเดอร์', `#/shop/${cart.shop.id}`), h('h2', {}, cart.shop.name),
       cart.shop.is_open ? null : h('p.notice.bad', {}, 'ร้านปิดรับออเดอร์อยู่ในขณะนี้'),
       h('div.list', {}, cart.items.map((i, n) => h('div.item.cartline', {}, picture(i.image_url, i.name || 'เมนูที่ไม่มีแล้ว', 'pic', i.art), h('div.grow', {}, h('div.row.between', {}, h('h3', {}, i.name || 'เมนูที่ไม่มีแล้ว'), h('button.btn.danger.ghost.remove', { type: 'button', onclick: replaceQty(n, 0) }, 'ลบ')), i.options.length ? h('div.muted', {}, i.options.map((o) => o.name).join(', ')) : null, i.note ? h('div.muted', {}, 'หมายเหตุ: ', i.note) : null, i.problem ? h('p.notice.bad', {}, i.problem) : null,
         h('div.row.between', {}, h('span.price', {}, baht(i.line_total)), h('div.stepper', {}, h('button.icon', { type: 'button', 'aria-label': `ลดจำนวน ${i.name}`, onclick: replaceQty(n, i.quantity - 1) }, '−'), h('b', {}, i.quantity), h('button.icon', { type: 'button', 'aria-label': `เพิ่มจำนวน ${i.name}`, disabled: i.quantity >= 20, onclick: replaceQty(n, i.quantity + 1) }, '+'))))))),

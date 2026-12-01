@@ -21,6 +21,8 @@ Mobile-first, modern food ordering, Thai-first, สีหลักเขีย�
 
 Bottom navigation: หน้าหลัก / ค้นหา / ออเดอร์ / โปรไฟล์; cart badge และ sticky checkout CTA เมื่อเหมาะสม
 
+ขนาดและความนิ่งของหน้าจอ (D49): พื้นที่แตะ ≥ 44 px ห่างกัน ≥ 8 px, input ≥ 16 px, ข้อความ ≥ 13 px, QR ≥ 240 px, ไม่มีแถบเลื่อนแนวนอนที่ 320–1440 px, layout shift ≤ 0.05 และกล่องที่โพลล์เปลี่ยนคงขนาด; บอร์ดร้าน 3 คอลัมน์ตั้งแต่ 768 px ต่ำกว่านั้นเป็นแท็บ; ตะกร้าสองคอลัมน์ตั้งแต่ 1024 px
+
 ### Merchant screens
 Dashboard / Kanban 3 คอลัมน์ (ใหม่, กำลังทำ, พร้อมรับ; ที่เสร็จแล้วอยู่ในหน้าประวัติ), order detail, menu & options CRUD, shop settings, ปุ่มเปิด QR รับอาหารของร้าน ยืนยันรับเงิน และส่งมอบด้วยตนเอง, reports. รองรับจอ tablet/desktop และ mobile. ปุ่ม transition ต้องทำงานจริง ไม่ใช่ UI mock เท่านั้น
 

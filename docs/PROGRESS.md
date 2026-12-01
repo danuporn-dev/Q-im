@@ -50,7 +50,7 @@ C:\xampp\php\php.exe scripts\e2e.php
 - ทดสอบ LINE จริงตาม line-setup.md (T01, T02, T12 ผ่านกับ LINE จำลองเท่านั้น)
 - QR PromptPay ต้องสแกนด้วยแอปธนาคารจริงเพื่อตรวจชื่อผู้รับและยอดก่อนใช้งานจริง
 - กล้องสแกน QR ทดสอบเฉพาะการพิมพ์/ถอดรหัสภาพใน Chrome headless ยังไม่ได้ใช้กล้องจริง
-- UI ตรวจด้วย Chrome headless (`tests/11_browser.php`) ยังไม่ตรวจบนโทรศัพท์จริง
+- UI ตรวจด้วย Chrome headless (`tests/11_browser.php`, `32_responsive.php`, `33_layout_shift.php`) ยังไม่ตรวจบนโทรศัพท์จริง: safe-area/แถบเบราว์เซอร์ iOS และ Android, การซูมตอนแตะ input บน iPhone, คีย์บอร์ดบนจอบังปุ่ม, ฟอนต์สำรองบน iOS/Android (ปรับขนาดเฉพาะฟอนต์ Windows), สแกน QR จากจอจริง, ใช้บอร์ดด้วยมือสวมถุงมือ
 - MySQL ยังไม่ได้ทดสอบ
 - ข้อจำกัดอื่นอยู่ใน deploy.md
 

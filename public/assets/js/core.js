@@ -122,18 +122,17 @@ const inView = typeof IntersectionObserver === 'function' ? new IntersectionObse
  */
 export function picture(url, name, cls = 'pic', art) {
   const label = name || '';
-  const lazy = cls.startsWith('hero') ? 'eager' : 'lazy';
   const letter = () => h('div.' + cls + '.tile', { 'aria-hidden': 'true', style: `--hue:${[...label].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 360, 7)}` }, [...(label || '?').replace(/^[เแโใไ]/, '')][0] || '?');
   const drawn = () => {
     if (!art) return letter();
-    const img = h('img.' + cls + '.art', { src: `${ART}${ART_KINDS.includes(art) ? art : 'other'}.svg`, alt: label, width: 400, height: 300, loading: lazy, decoding: 'async' });
+    const img = h('img.' + cls + '.art', { src: `${ART}${ART_KINDS.includes(art) ? art : 'other'}.svg`, alt: label, width: 400, height: 300, loading: 'lazy', decoding: 'async' });
     img.addEventListener('error', () => img.replaceWith(letter()), { once: true });
     return img;
   };
   if (!url || unreachable.has(url)) return drawn();
   const large = LARGE.test(cls);
   const src = url.startsWith('image:') ? `${API}/images/${url.slice(6)}${large ? '' : '/thumb'}` : url;
-  const img = h('img.' + cls, { src, alt: label, width: large ? 1200 : 480, height: large ? 900 : 360, loading: lazy, decoding: 'async' });
+  const img = h('img.' + cls, { src, alt: label, width: large ? 1200 : 480, height: large ? 900 : 360, loading: 'lazy', decoding: 'async' });
   const giveUp = () => {
     unreachable.add(url);
     if (img.isConnected) img.replaceWith(drawn());
@@ -303,11 +302,16 @@ export function vendor(file, global) {
   return scripts[file];
 }
 
+/** Smaller figures of a report, as label and value pairs. */
+export const figures = (pairs) => h('dl.figures', {}, pairs.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value))));
+/** One headline number with the others smaller under it (D49), instead of a row of equal cards. */
+export const summary = (label, value, pairs) => h('section.card.summary', {}, h('p.headline', {}, h('span', {}, label), h('b', {}, value)), figures(pairs));
+
 export const field = (label, input, hint) => h('label.field', {}, h('span', {}, label), input, hint ? h('small', {}, hint) : null);
 
 /** Login form shared by the merchant and admin pages. */
 export function loginForm(realm, title, done) {
-  const login = h('input', { name: 'login', autocomplete: 'username', required: true, maxlength: 100 });
+  const login = h('input', { name: 'login', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, maxlength: 100 });
   const password = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true, maxlength: 200 });
   const button = h('button.btn.block', { type: 'submit' }, 'เข้าสู่ระบบ');
   return h('main.login', {}, h('form.card', {

@@ -184,7 +184,7 @@ const CROWD = { LOW: ['ต่ำ', 'open'], MEDIUM: ['ปานกลาง', 'w
 const crowdText = (level) => (CROWD[level] ? h('span.crowd.' + CROWD[level][1], {}, h('span.dot', { 'aria-hidden': 'true' }), `ความหนาแน่น${CROWD[level][0]}`) : null);
 /** The signature line of Q-im (D47): open or closed, the queue and the wait, from the server's numbers. */
 const waitLine = (s) => h('p.waitline' + (s.is_open ? '.open' : '.closed'), {}, h('span.dot', { 'aria-hidden': 'true' }),
-  s.is_open ? `เปิด · รอ ${s.waiting} คิว · ${eta(s.eta_minutes)}` : 'ปิดอยู่ ยังไม่รับออเดอร์');
+  h('span', {}, s.is_open ? `เปิด · รอ ${s.waiting} คิว · ${eta(s.eta_minutes)}` : 'ปิดอยู่ ยังไม่รับออเดอร์'));
 // The chosen food court is only a convenience of this browser.
 const court = {
   get: () => { try { return Number(localStorage.getItem('qim_court')) || 0; } catch (e) { return 0; } },
@@ -285,10 +285,13 @@ function reviewSection(o, redraw) {
   } }, h('label.field', {}, h('span', {}, 'คะแนน'), rating), h('label.field', {}, h('span', {}, 'ความคิดเห็น (ไม่บังคับ ไม่เกิน 500 ตัวอักษร)'), comment), h('p.muted', {}, 'รีวิวแสดงโดยไม่ระบุชื่อ ส่งแล้วแก้ไขไม่ได้ อย่าใส่ข้อมูลส่วนตัว'), button));
 }
 
+/** The crowd words keep their place while the shop is closed or not yet judged, so polling does not move rows. */
+const crowdSlot = (s) => (s.is_open && crowdText(s.crowd)) || h('span.crowd.reserved', { 'aria-hidden': 'true' }, '\u00a0');
+
 /** A shop as a list row: picture, name, the wait line, then rating and prices; the heart sits beside the link. */
 const shopRow = (s) => h('div.shoprow', {}, h('a.item.shop' + (s.is_open ? '' : '.off'), { href: `#/shop/${s.id}` }, picture(s.image_url, s.name, 'pic', 'shop'), h('div.grow', {},
   h('h3', {}, s.name), waitLine(s), s.description ? h('p.muted.clamp', {}, s.description) : null,
-  h('p.metaline', {}, s.review_count ? meta('star', `${Number(s.rating).toFixed(1)} (${s.review_count})`) : null, priceRange(s) ? h('span.price', {}, priceRange(s)) : null, s.is_open ? crowdText(s.crowd) : null))),
+  h('p.metaline', {}, s.review_count ? meta('star', `${Number(s.rating).toFixed(1)} (${s.review_count})`) : null, priceRange(s) ? h('span.price', {}, priceRange(s)) : null, crowdSlot(s)))),
 heart('shops', s.id, s.name));
 
 /** A search result: the shop, then the menus that matched as a strip of small pictures. */
@@ -307,7 +310,8 @@ async function home(alive) {
   const courtBox = h('label.pick');
   const crowdCard = h('section.crowdcard', { 'aria-live': 'polite' });
   const courtsChanged = changes();
-  const menusOf = new Map(); // shop id -> promise of its menus, fetched once while this page is open
+  const strips = new Map(); // shop id -> its dish strip, filled once while this page is open
+  let leadId = null;
   const drawCourts = (courts) => {
     if (courts.length && court.get() && !courts.some((c) => c.id === court.get())) court.set(0); // closed or removed
     const chosen = courts.find((c) => c.id === court.get());
@@ -321,14 +325,17 @@ async function home(alive) {
   };
   const after = () => route();
   const lead = (s) => {
-    const strip = h('div.dishrow', { role: 'group', 'aria-label': `เมนูจาก ${s.name}` });
-    if (!menusOf.has(s.id)) menusOf.set(s.id, get(`/shops/${s.id}/menus`));
-    menusOf.get(s.id).then((data) => {
-      // Photos first: the food is what people choose by.
-      const dishes = data.menus.filter((m) => m.available).sort((a, b) => Number(!a.image_url) - Number(!b.image_url)).slice(0, 8);
-      if (dishes.length) strip.replaceChildren(...dishes.map((m) => dishTile(s, m, after))); else strip.remove();
-    }).catch(() => strip.remove());
-    return h('section.lead', { 'aria-label': `ได้เร็วที่สุดตอนนี้: ${s.name}` }, h('p.eyebrow', {}, 'ได้เร็วที่สุดตอนนี้'), shopRow(s), strip);
+    // The strip has its height from the start (skeleton tiles), so the list under it never moves.
+    if (!strips.has(s.id)) {
+      const strip = h('div.dishrow', { role: 'group', 'aria-label': `เมนูจาก ${s.name}` }, [1, 2, 3].map(() => h('span.dishtile.skel', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i'))));
+      strips.set(s.id, strip);
+      get(`/shops/${s.id}/menus`).then((data) => {
+        // Photos first: the food is what people choose by.
+        const dishes = data.menus.filter((m) => m.available).sort((a, b) => Number(!a.image_url) - Number(!b.image_url)).slice(0, 8);
+        strip.replaceChildren(...(dishes.length ? dishes.map((m) => dishTile(s, m, after)) : [h('p.muted', {}, 'ยังไม่มีเมนูพร้อมขาย')]));
+      }).catch(() => strip.replaceChildren(h('p.muted', {}, 'โหลดเมนูไม่ได้ แตะชื่อร้านเพื่อดูเมนู')));
+    }
+    return h('section.lead', { 'aria-label': `ได้เร็วที่สุดตอนนี้: ${s.name}` }, h('p.eyebrow', {}, 'ได้เร็วที่สุดตอนนี้'), shopRow(s), strips.get(s.id));
   };
   const draw = async () => {
     const courts = await get('/food-courts');
@@ -336,7 +343,11 @@ async function home(alive) {
     const query = [courtQuery(), category ? `category=${encodeURIComponent(category)}` : ''].filter(Boolean).join('&');
     const shops = await get('/shops' + (query ? `?${query}` : ''));
     if (!changed(shops)) return;
-    const first = shops.length > 1 ? fastest(shops) : null;
+    let first = shops.length > 1 ? fastest(shops) : null;
+    // On a tie the shop already shown stays, so the top of the list does not swap under the reader.
+    const shown = shops.find((s) => s.id === leadId && s.is_open);
+    if (first && shown && shown.eta_minutes === first.eta_minutes) first = shown;
+    leadId = first?.id ?? null;
     list.replaceChildren(...(shops.length ? [first ? lead(first) : null, ...shops.filter((s) => s !== first).map(shopRow)].filter(Boolean)
       : [blank('search', category ? `ยังไม่มีร้านที่ขาย${category}` : 'ยังไม่มีร้านในโรงอาหารนี้', category ? 'ลองหมวดอื่น หรือดูทุกหมวด' : 'ลองเลือกโรงอาหารอื่นด้านบน')]));
   };
@@ -366,7 +377,7 @@ async function home(alive) {
 async function search(alive) {
   const results = h('div.list.rows', { 'aria-live': 'polite' });
   const count = h('p.muted.count');
-  const input = h('input', { type: 'search', 'aria-label': 'ค้นหาร้านหรือเมนู', placeholder: 'เช่น กะเพรา', maxlength: 100 });
+  const input = h('input', { type: 'search', inputmode: 'search', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': 'ค้นหาร้านหรือเมนู', placeholder: 'เช่น กะเพรา', maxlength: 100 });
   const open = h('input', { type: 'checkbox' });
   let timer = 0;
   let seq = 0;
@@ -398,7 +409,7 @@ async function shop(alive, id) {
   const [s, data] = await Promise.all([get(`/shops/${id}`), get(`/shops/${id}/menus`), loadFavs()]);
   if (!alive()) return;
   const status = h('div');
-  const drawStatus = (x) => status.replaceChildren(waitLine(x), x.is_open && x.crowd ? h('p.metaline', {}, crowdText(x.crowd)) : '');
+  const drawStatus = (x) => status.replaceChildren(waitLine(x), h('p.metaline', {}, crowdSlot(x)));
   drawStatus(s);
   // A list, not a grid: name, words and price on the left, the food photo on the right, as menus are read.
   const menuCard = (m) => h('button.item.dish' + (m.available && s.is_open ? '' : '.off'), { type: 'button', disabled: !m.available, onclick: () => foodDetail(s, m) },
@@ -424,7 +435,7 @@ function foodDetail(s, m, after) {
   return dialog(m.name, (close) => {
     let quantity = 1;
     const picked = new Map(m.option_groups.map((g) => [g.id, new Set(g.min_select > 0 && g.max_select === 1 ? [g.options[0]?.id] : [])]));
-    const note = h('input', { maxlength: 255, placeholder: 'เช่น ไม่ใส่ผักชี' });
+    const note = h('input', { maxlength: 255, enterkeyhint: 'done', placeholder: 'เช่น ไม่ใส่ผักชี' });
     const count = h('b', { 'aria-live': 'polite' }, '1');
     const button = h('button.btn.block', { type: 'submit', disabled: !s.is_open });
     const update = () => {
@@ -512,13 +523,14 @@ async function cartPage(alive) {
     const inputs = cart.items.map(toInput);
     const replaceQty = (n, q) => change(q < 1 ? inputs.filter((_, i) => i !== n) : inputs.map((x, i) => (i === n ? { ...x, quantity: q } : x)));
     const blocked = cart.has_problems || !cart.shop.is_open;
-    return frame('cart', [header('ตะกร้า', `#/shop/${cart.shop.id}`), h('h2.section', {}, cart.shop.name),
+    return frame('cart', h('div.cartpage', {}, header('ตะกร้า', `#/shop/${cart.shop.id}`), h('div.cartmain', {}, h('h2.section', {}, cart.shop.name),
       cart.shop.is_open ? null : h('p.notice.bad', {}, 'ร้านปิดรับออเดอร์อยู่ในขณะนี้'),
       h('div.list.rows', {}, cart.items.map((i, n) => h('div.item.cartline', {}, picture(i.image_url, i.name || 'เมนูที่ไม่มีแล้ว', 'pic', i.art), h('div.grow', {}, h('div.row.between', {}, h('h3', {}, i.name || 'เมนูที่ไม่มีแล้ว'), h('button.btn.quiet.danger.remove', { type: 'button', onclick: replaceQty(n, 0) }, 'ลบ')), i.options.length ? h('div.muted', {}, i.options.map((o) => o.name).join(', ')) : null, i.note ? h('div.muted', {}, 'หมายเหตุ: ', i.note) : null, i.problem ? h('p.notice.bad', {}, i.problem) : null,
         h('div.row.between', {}, h('span.price', {}, baht(i.line_total)), h('div.stepper', {}, h('button.icon', { type: 'button', 'aria-label': `ลดจำนวน ${i.name}`, onclick: replaceQty(n, i.quantity - 1) }, icon('minus')), h('b', {}, i.quantity), h('button.icon', { type: 'button', 'aria-label': `เพิ่มจำนวน ${i.name}`, disabled: i.quantity >= 20, onclick: replaceQty(n, i.quantity + 1) }, icon('plus')))))))),
-      h('a.btn.quiet.addmore', { href: `#/shop/${cart.shop.id}` }, icon('plus'), 'เพิ่มเมนูจากร้านนี้'),
-      h('section.checkout', {}, h('div.row.between', {}, h('span.muted', {}, 'วิธีรับ'), h('b', {}, 'รับเองที่ร้าน')), paymentChoice(), h('div.total', {}, h('span', {}, 'ยอดรวม'), h('span.bigprice', {}, baht(cart.total))),
-        h('button.btn.block', { type: 'button', disabled: blocked, onclick: (e) => checkout(e.currentTarget, draw) }, blocked ? 'ยังสั่งไม่ได้' : `ยืนยันออเดอร์ ${baht(cart.total)}`))], true);
+      h('a.btn.quiet.addmore', { href: `#/shop/${cart.shop.id}` }, icon('plus'), 'เพิ่มเมนูจากร้านนี้')),
+      h('aside.cartside', {},
+      h('section.checkout', {}, h('div.row.between', {}, h('span.muted', {}, 'วิธีรับ'), h('b', {}, 'รับเองที่ร้าน')), paymentChoice(), h('div.total', {}, h('span', {}, 'ยอดรวม'), h('span.bigprice', {}, baht(cart.total)))),
+        h('div.buybar', {}, h('button.btn.block', { type: 'button', disabled: blocked, onclick: (e) => checkout(e.currentTarget, draw) }, blocked ? 'ยังสั่งไม่ได้' : `ยืนยันออเดอร์ ${baht(cart.total)}`)))), true);
   };
   draw();
   return undefined;
@@ -587,7 +599,7 @@ async function orders(alive) {
   const draw = async () => {
     const { data, meta } = await api('GET', `/orders?scope=${scope}&page=${page}`);
     if (!changed([page, data, meta])) return;
-    list.replaceChildren(...(data.length ? data.map((o) => h('a.item.orderrow', { href: `#/order/${o.id}` }, o.items[0] ? picture(o.items[0].image_url, o.items[0].name, 'pic.sm', o.items[0].art) : null, h('div.grow', {}, h('div.row.between', {}, h('h3', {}, o.shop.name), badge(o.status)), h('div', {}, o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')), h('div.row.between', {}, h('span.muted', {}, o.queue ? `${queueNo(o.queue.number)} · ` : '', dateTime(o.created_at)), h('span.price', {}, baht(o.total)))))) : [blank('orders', NO_ORDERS[scope][0], NO_ORDERS[scope][1], scope === 'active' ? h('a.btn', { href: '#/' }, 'เลือกร้าน') : null)]));
+    list.replaceChildren(...(data.length ? data.map((o) => h('a.item.orderrow', { href: `#/order/${o.id}` }, o.items[0] ? picture(o.items[0].image_url, o.items[0].name, 'pic.sm', o.items[0].art) : null, h('div.grow', {}, h('div.row.between', {}, h('h3', {}, o.shop.name), badge(o.status)), h('div.items', {}, o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')), h('div.row.between', {}, h('span.muted.when', {}, o.queue ? `${queueNo(o.queue.number)} · ` : '', dateTime(o.created_at)), h('span.price', {}, baht(o.total)))))) : [blank('orders', NO_ORDERS[scope][0], NO_ORDERS[scope][1], scope === 'active' ? h('a.btn', { href: '#/' }, 'เลือกร้าน') : null)]));
     const pages = Math.ceil(meta.total / meta.per_page);
     const turnPage = (d) => (e) => busy(e.currentTarget, async () => { page += d; await draw(); });
     more.replaceChildren(...(pages > 1 ? [h('button.btn.ghost', { type: 'button', disabled: page <= 1, onclick: turnPage(-1) }, 'ก่อนหน้า'), `${page} / ${pages}`, h('button.btn.ghost', { type: 'button', disabled: page >= pages, onclick: turnPage(1) }, 'ถัดไป')] : []));
@@ -706,7 +718,7 @@ async function shopPickup(alive, code) {
         }) }, 'ยืนยันว่าได้รับอาหารแล้ว') : h('a.btn.ghost.block', { href: `#/order/${o.id}` }, 'ดูออเดอร์และการชำระเงิน'));
     });
     const go = (delta) => (e) => busy(e.currentTarget, async () => { page += delta; await draw(); });
-    panel.replaceChildren(h('div.stack', {},
+    panel.replaceChildren(h('div.stack.pickpage', {},
       h('h2', {}, shop.name),
       cards.length ? cards : blank('orders', 'ไม่มีออเดอร์พร้อมรับที่ร้านนี้', 'ตรวจสถานะออเดอร์หรือสแกน QR ของร้านที่สั่ง'),
       pages > 1 ? h('div.row.between', {},
@@ -742,31 +754,48 @@ function tracking(o, redraw) {
   return [
     paying ? onlinePayment(o, redraw) : null,
     // The queue ticket is the one bright thing on this page: the number with the wait beside it (D47).
-    h('section.ticket' + (closed ? '.bad' : o.status === 'READY' ? '.ready' : ''), { 'aria-live': 'polite' },
+    // While paying, the QR above is the one bright thing and the ticket stays quiet.
+    h('section.ticket' + (closed ? '.bad' : paying ? '.quiet' : o.status === 'READY' ? '.ready' : ''), { 'aria-live': 'polite' },
       h('div.eyebrow', {}, !headline[0] && o.queue ? `คิวของคุณ · ${o.shop.name}` : o.shop.name), h('div.no' + (headline[0] ? '.words' : ''), {}, headline[0] || (o.queue ? queueNo(o.queue.number) : '')),
-      cooking ? h('div.etabox', {}, h('b', {}, eta(o.eta_minutes)), h('span', {}, 'ก่อนรับได้')) : null, headline[1] ? h('div.say', {}, headline[1]) : null),
-    closed ? null : h('section.sect.pickup', {},
-      o.status === 'READY' ? [h('h2', {}, 'รับอาหารที่ร้าน'), h('p.muted', {}, 'สแกน QR ของร้านที่จุดรับ แล้วกดยืนยันเมื่อได้รับอาหาร'),
-        h('button.btn.block', { type: 'button', onclick: () => scanShopPickup(o.shop.id) }, 'สแกน QR รับอาหารของร้าน'),
-        h('p.muted', {}, 'สแกนไม่ได้ ให้แจ้งเลขออเดอร์เต็มกับร้าน')] : null,
-      ['PENDING', 'ACCEPTED', 'PREPARING'].includes(o.status) ? h('p.muted', {}, 'เมื่ออาหารพร้อม ให้สแกน QR ที่จุดรับอาหาร') : null,
+      closed ? null : h('div.etabox' + (cooking ? '' : '.reserved'), {}, h('b', {}, cooking ? eta(o.eta_minutes) : '\u00a0'), h('span', {}, 'ก่อนรับได้')), h('div.say', {}, headline[1])),
+    // Every state of this box has the same lines, so what is below it stays where it is.
+    closed ? null : h('section.sect.pickup', {}, h('h2', {}, 'รับอาหารที่ร้าน'),
+      h('p.muted.hint' + (o.status === 'AWAITING_PAYMENT' ? '.reserved' : ''), {}, o.status === 'READY' ? 'สแกน QR ของร้านที่จุดรับ แล้วกดยืนยันเมื่อได้รับอาหาร' : o.status === 'COMPLETED' ? 'ส่งมอบอาหารเรียบร้อยแล้ว' : 'เมื่ออาหารพร้อม ให้สแกน QR ที่จุดรับอาหาร'),
+      h('p.muted' + (['AWAITING_PAYMENT', 'COMPLETED'].includes(o.status) ? '.reserved' : ''), {}, 'สแกนไม่ได้ ให้แจ้งเลขออเดอร์เต็มกับร้าน'),
       h('div.orderno', {}, h('span.muted', {}, 'เลขออเดอร์'), h('b.code', {}, o.order_no))),
-    o.promptpay ? h('section.sect.pickup', {}, h('h2', {}, 'จ่ายเงินด้วย PromptPay'), o.promptpay.payload
-      ? [h('p.muted', {}, 'สแกนด้วยแอปธนาคาร ตรวจชื่อผู้รับและยอดก่อนโอน (QR นี้ไม่ใช่ QR รับอาหาร)'), qrImage(o.promptpay.payload, 'QR จ่ายเงิน PromptPay'), h('div.bigprice', {}, baht(o.promptpay.amount)), h('p.notice', {}, 'รอร้านตรวจสอบยอด การสแกนยังไม่ถือว่าชำระแล้ว')]
-      : h('p.notice', {}, 'ร้านปิดรับ PromptPay แล้ว กรุณาชำระที่ร้าน')) : null,
+    !closed && (o.promptpay || o.payment_method === 'PROMPTPAY') ? promptpaySection(o) : null,
     o.online_payment && !paying ? onlinePayment(o, redraw) : null,
     h('section.sect', {}, h('h2', {}, 'สถานะ'), h('ol.steps', {}, steps.map((s) => h('li' + (at[s] ? '.done' : ''), { 'aria-current': s === o.status ? 'step' : null }, h('span', {}, STATUS[s][0]), at[s] ? h('span.muted', {}, time(at[s])) : null)))),
     h('section.sect', {}, h('h2', {}, 'รายการ'), h('div.lines', {}, o.items.map((i) => h('div.row.line', {}, picture(i.image_url, i.name, 'pic.sm', i.art), h('span.grow', {}, `${i.quantity} × ${i.name}`, i.options.length ? h('div.muted', {}, i.options.map((x) => x.name).join(', ')) : null, i.note ? h('div.muted', {}, 'หมายเหตุ: ', i.note) : null), h('span.price', {}, baht(i.line_total))))),
       h('div.total', {}, h('span', {}, 'ยอดรวม'), h('span', {}, baht(o.total))),
       h('p.muted.paidline', {}, o.payment_status === 'PAID' ? [icon('check'), `ชำระแล้ว · ${METHOD[o.payment_method]}`] : closed ? '' : o.payment_method === 'PROMPTPAY' ? 'เลือกจ่ายด้วย PromptPay เมื่ออาหารพร้อม' : o.payment_method === 'STRIPE_PROMPTPAY' ? 'เลือกจ่ายออนไลน์ด้วย PromptPay' : 'ชำระที่ร้านตอนรับอาหาร')),
     o.status === 'COMPLETED' ? reviewSection(o, redraw) : null,
-    o.can_cancel ? h('button.btn.danger.ghost.block', { type: 'button', onclick: async (e) => {
+    closed || o.status === 'COMPLETED' ? null : h('div.actionslot', {}, o.can_cancel ? h('button.btn.danger.ghost.block', { type: 'button', onclick: async (e) => {
       const button = e.currentTarget;
       if (await confirmBox('ยกเลิกออเดอร์?', 'ยกเลิกแล้วต้องสั่งใหม่', 'ยกเลิกออเดอร์', true)) {
         await busy(button, async () => { try { await post(`/orders/${o.id}/cancel`); } finally { await redraw(); } });
       }
-    } }, 'ยกเลิกออเดอร์') : cooking ? h('p.muted', {}, 'ร้านรับออเดอร์แล้ว หากต้องการยกเลิกกรุณาติดต่อร้าน') : null,
+    } }, 'ยกเลิกออเดอร์') : cooking ? h('p.muted', {}, 'ร้านรับออเดอร์แล้ว หากต้องการยกเลิกกรุณาติดต่อร้าน') : null),
+    // Scanning the shop's QR comes after paying: with an unpaid payment QR on the page, the button does not float.
+    o.status === 'READY' ? h('div.buybar' + (o.promptpay?.payload && o.payment_status !== 'PAID' ? '.still' : ''), {}, h('button.btn.block', { type: 'button', onclick: () => scanShopPickup(o.shop.id) }, 'สแกน QR รับอาหารของร้าน')) : null,
   ].filter(Boolean);
+}
+
+/**
+ * Paying the shop by PromptPay: the section is there from the order on, with an empty frame of the size of the QR,
+ * so neither the QR arriving nor the shop confirming the money moves the page.
+ */
+function promptpaySection(o) {
+  const paid = o.payment_status === 'PAID';
+  const qr = !paid && o.promptpay?.payload;
+  const closedByShop = !paid && o.promptpay && !qr;
+  const [hint, slot, note] = paid ? ['ได้รับเงินแล้ว ไม่ต้องจ่ายซ้ำ', 'ชำระแล้ว', 'ร้านยืนยันยอดเรียบร้อยแล้ว']
+    : qr ? ['สแกนด้วยแอปธนาคาร ตรวจชื่อผู้รับและยอดก่อนโอน (QR นี้ไม่ใช่ QR รับอาหาร)', '', 'รอร้านตรวจสอบยอด การสแกนยังไม่ถือว่าชำระแล้ว']
+      : closedByShop ? ['ตอนนี้ไม่มี QR สำหรับจ่ายเงิน', 'ไม่มี QR', 'ร้านปิดรับ PromptPay แล้ว กรุณาชำระที่ร้าน']
+        : ['ยังไม่ต้องจ่ายตอนนี้', 'QR จะแสดงเมื่ออาหารพร้อม', 'ร้านเป็นผู้ตรวจยอดและยืนยันการรับเงินเอง'];
+  return h('section.sect.pickup', {}, h('h2', {}, 'จ่ายเงินด้วย PromptPay'), h('p.muted.hint', {}, hint),
+    qr ? qrImage(qr, 'QR จ่ายเงิน PromptPay') : h('div.qrslot', {}, paid ? icon('check') : null, h('span', {}, slot)),
+    h('div.bigprice', {}, baht(o.promptpay?.amount ?? o.total)), h('p.notice' + (paid ? '.ok' : ''), {}, note));
 }
 
 /**
@@ -843,7 +872,7 @@ function qrImage(text, label) {
     show(qrCache.get(text));
   } else {
     box.append(h('div.spinner', { 'aria-hidden': 'true' }));
-    qrData(text).then((src) => {
+    qrData(text, 600).then((src) => {
       qrCache.set(text, src);
       show(src);
     }).catch(() => box.replaceChildren(h('p.muted', {}, 'แสดง QR ไม่ได้ กรุณาลองใหม่')));

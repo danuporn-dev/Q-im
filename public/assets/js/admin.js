@@ -1,4 +1,4 @@
-import { $, METHOD, STATUS, api, badge, baht, busy, refundHelp, refundRow, confirmBox, dateTime, dialog, empty, failed, field, get, h, loading, loginForm, patch, post, queueNo, setCsrf, toast, today } from './core.js';
+import { $, METHOD, STATUS, api, badge, baht, busy, refundHelp, refundRow, confirmBox, dateTime, dialog, empty, failed, field, get, h, loading, loginForm, patch, post, queueNo, setCsrf, figures, summary, toast, today } from './core.js';
 
 const app = $('#app');
 let me = null;
@@ -64,10 +64,9 @@ const form = (title, fields, save, label = 'บันทึก') => dialog(title
 
 async function overview(main) {
   const o = await get('/admin/overview');
-  const stat = (label, value) => h('div.card.stat', {}, h('span.muted', {}, label), h('b', {}, value));
   main.replaceChildren(h('h1', {}, 'ภาพรวมวันนี้'), o.ready_too_long ? h('p.notice', {}, `มี ${o.ready_too_long} ออเดอร์พร้อมรับเกิน ${o.ready_alert_minutes} นาที`) : '',
-    h('div.stats', {}, stat('ยอดขายที่ชำระแล้ว', baht(o.today.sales)), stat('ออเดอร์ใหม่', o.today.placed), stat('สำเร็จ', o.today.completed), stat('ปฏิเสธ', o.today.rejected), stat('ยกเลิก', o.today.cancelled), stat('ร้านเปิดรับ', `${o.shops_open} / ${o.shops_active}`), stat('ลูกค้า', o.customers)),
-    h('h2', {}, 'ออเดอร์ที่ยังเปิดอยู่'), h('div.stats', {}, ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].map((s) => stat(STATUS[s][0], o.active_orders[s] || 0))));
+    summary('ยอดขายที่ชำระแล้ว', baht(o.today.sales), [['ออเดอร์ใหม่', o.today.placed], ['สำเร็จ', o.today.completed], ['ปฏิเสธ', o.today.rejected], ['ยกเลิก', o.today.cancelled], ['ร้านเปิดรับ', `${o.shops_open} / ${o.shops_active}`], ['ลูกค้า', o.customers]]),
+    h('h2', {}, 'ออเดอร์ที่ยังเปิดอยู่'), h('section.card.summary', {}, figures(['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].map((s) => [STATUS[s][0], o.active_orders[s] || 0]))));
 }
 
 const orders = (main) => {
@@ -150,9 +149,8 @@ async function reports(main, from = today(), to = today()) {
   const r = await get(`/admin/reports?from=${from}&to=${to}`);
   const a = h('input', { type: 'date', value: from, max: today() });
   const b = h('input', { type: 'date', value: to, max: today() });
-  const stat = (label, value) => h('div.card.stat', {}, h('span.muted', {}, label), h('b', {}, value));
   main.replaceChildren(h('h1', {}, 'รายงานรวม'), h('form.filters', { onsubmit: (e) => { e.preventDefault(); busy(null, () => reports(main, a.value, b.value)); } }, field('ตั้งแต่', a), field('ถึง', b), h('button.btn', { type: 'submit' }, 'ดูรายงาน')),
-    h('div.stats', {}, stat('ยอดขายที่ชำระแล้ว', baht(r.sales)), stat('สั่ง', r.placed), stat('สำเร็จ', r.completed), stat('ปฏิเสธ', r.rejected), stat('ยกเลิก', r.cancelled), stat('เวลาทำเฉลี่ย', r.avg_prep_minutes === null ? '–' : `${r.avg_prep_minutes} นาที`)),
+    summary('ยอดขายที่ชำระแล้ว', baht(r.sales), [['สั่ง', r.placed], ['สำเร็จ', r.completed], ['ปฏิเสธ', r.rejected], ['ยกเลิก', r.cancelled], ['เวลาทำเฉลี่ย', r.avg_prep_minutes === null ? '–' : `${r.avg_prep_minutes} นาที`]]),
     r.by_shop.length ? h('div.stack', {}, h('h2', {}, 'ตามร้าน'), table(['ร้าน', '#ออเดอร์', '#ยอด'], r.by_shop.map((s) => h('tr', {}, h('td', {}, s.name), h('td.num', {}, s.orders), h('td.num', {}, baht(s.sales))))),
       h('h2', {}, 'ตามวัน'), table(['วันที่', '#ออเดอร์', '#ยอด'], r.by_day.map((d) => h('tr', {}, h('td', {}, d.day), h('td.num', {}, d.orders), h('td.num', {}, baht(d.sales)))))) : empty('ไม่มียอดขายในช่วงนี้'));
 }

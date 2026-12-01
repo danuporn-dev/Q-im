@@ -4,8 +4,8 @@ declare(strict_types=1);
 // Usage: php scripts/e2e.php
 // Development only. Runs one whole order over real HTTP on the throw-away qim_test:
 // merchant sets up the menu and PromptPay, customer orders with PromptPay, accept (cooking starts), ready with the
-// PromptPay QR, the shop confirms the money (twice, recorded once), scans the single-use pickup QR, history, report;
-// the pickup QR cannot be used again. Then the same with online PromptPay (D42, D44, PAYMENT_MODE=gateway, FakeGateway: no
+// PromptPay QR, the shop confirms the money (twice, recorded once), then the customer scans the shop QR
+// and confirms receipt. Check history and report, then repeat with online PromptPay (PAYMENT_MODE=gateway, FakeGateway: no
 // call to Stripe): order with the QR at once, unseen by the shop, the signed webhook makes it PAID and sends it to the shop,
 // accept, ready, the pickup QR completes it with no money step.
 
@@ -52,12 +52,13 @@ try {
             T::eq([null, null], [$view['promptpay'], $view['pickup']], 'no QR codes while cooking');
         }
     }
-    $token = $view['pickup']['qr'] ?? '';
+    $code = $m->get("$a/merchant/shops/{$s['shop']}/pickup-code")['body']['data']['code'];
+    $pickup = "$a/pickup/$code";
     $payload = $view['promptpay']['payload'] ?? '';
-    T::eq([true, App\Services\PromptPay::payload('0812345678', '75.00'), '75.00'], [str_starts_with($token, 'QIM1.'), $payload, $view['promptpay']['amount']], 'ready: pickup QR, and the PromptPay QR for the server total');
+    T::eq([App\Services\PromptPay::payload('0812345678', '75.00'), '75.00'], [$payload, $view['promptpay']['amount']], 'ready: PromptPay QR for the server total');
     T::eq(App\Services\PromptPay::crc(substr($payload, 0, -4)), substr($payload, -4), 'PromptPay CRC is valid');
-    T::status(409, $m->post("$a/merchant/orders/$o/complete", ['pickup_qr' => $token]), 'cannot complete unpaid', 'PAYMENT_REQUIRED');
-    T::eq(null, App\Support\Database::value('SELECT used_at FROM pickup_tokens WHERE order_id = ?', [$o]), 'the refused scan did not spend the QR');
+    T::eq([$o], array_column($c->get($pickup)['body']['data']['orders'], 'id'), 'shop QR shows the customer order');
+    T::status(409, $c->post("$pickup/orders/$o"), 'cannot complete unpaid', 'PAYMENT_REQUIRED');
     foreach (['first', 'second'] as $tap) {
         T::status(200, $m->post("$a/merchant/orders/$o/payment", ['method' => 'PROMPTPAY']), "shop taps 'ได้รับเงินแล้ว' ($tap)");
     }
@@ -66,9 +67,9 @@ try {
         App\Support\Database::value('SELECT status FROM payments WHERE order_id = ?', [$o]), App\Support\Database::value('SELECT method FROM payments WHERE order_id = ?', [$o]),
     ], 'the payment is recorded once');
     $view = $c->get("$a/orders/$o")['body']['data'];
-    T::eq(['PAID', null, $token], [$view['payment_status'], $view['promptpay'], $view['pickup']['qr']], 'customer: paid, no PromptPay QR, the pickup QR stays');
-    T::status(200, $m->post("$a/merchant/orders/$o/complete", ['pickup_qr' => $token]), 'shop scans the pickup QR');
-    T::status(409, $m->post("$a/merchant/orders/$o/complete", ['pickup_qr' => $token]), 'the pickup QR works once', 'PICKUP_QR_USED');
+    T::eq(['READY', 'PAID', null], [$view['status'], $view['payment_status'], $view['promptpay']], 'the paid order waits for pickup');
+    T::status(200, $c->post("$pickup/orders/$o"), 'customer scans the shop QR and confirms pickup');
+    T::eq([], $c->get($pickup)['body']['data']['orders'], 'the collected order is removed from the pickup page');
     $view = $c->get("$a/orders/$o")['body']['data'];
     T::eq(['COMPLETED', 'PAID', 'PROMPTPAY', 5], [$view['status'], $view['payment_status'], $view['payment_method'], count($view['timeline'])], 'customer history is complete');
     T::eq('75.00', $m->get("$a/merchant/shops/{$s['shop']}/reports")['body']['data']['sales'], 'report');
@@ -94,8 +95,7 @@ try {
     T::eq(['PENDING', 'PAID', 'STRIPE_PROMPTPAY', 'paid'], [$view['status'], $view['payment_status'], $view['payment_method'], $view['online_payment']['state']], 'online: PAID automatically, sent to the shop');
     T::status(200, $gm->post("$a/merchant/orders/$go/accept"), 'online: shop accepts');
     T::status(200, $gm->post("$a/merchant/orders/$go/ready"), 'online: ready');
-    $token = $gc->get("$a/orders/$go")['body']['data']['pickup']['qr'] ?? '';
-    T::status(200, $gm->post("$a/merchant/orders/$go/complete", ['pickup_qr' => $token]), 'online: shop scans the pickup QR, no money step');
+    T::status(200, $gc->post("$pickup/orders/$go"), 'online: customer confirms through the same shop QR');
     T::eq('COMPLETED', $gc->get("$a/orders/$go")['body']['data']['status'] ?? null, 'online: completed');
     @unlink($fake);
 } catch (Throwable $e) {

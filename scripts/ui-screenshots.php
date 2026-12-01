@@ -96,7 +96,7 @@ try {
     $m->post("$a/merchant/orders/$mine/ready");
     $b->sees('รอร้านตรวจสอบยอด', 15);
     $shot($b, 'c08-track-ready', 393, 852);
-    // The pickup QR and the PromptPay QR further down the same page.
+    // The PromptPay QR further down the tracking page.
     $b->js("document.querySelector('.pickup .qr')?.scrollIntoView({block:'start'})");
     $shot($b, 'c08b-track-ready-qr', 393, 852);
     $b->open("$base/customer/#/notifications");
@@ -135,10 +135,8 @@ try {
     $shot($b, 'm01-board-1280', 1280, 800);
     $shot($b, 'm01-board-393', 393, 852);
     $b->size(1280, 800);
-    $b->click('ส่งมอบ');
-    $b->fill('dialog input[name=pickup_qr]', (string) Database::value('SELECT public_order_no FROM orders WHERE id = ?', [$mine]));
-    $b->click('ตรวจ', $dialog);
-    $b->sees('ได้รับเงินแล้ว');
+    $b->click('QR รับอาหารของร้าน');
+    $b->until("document.querySelector('dialog img')?.naturalWidth > 0");
     $shot($b, 'm02-handover-1280', 1280, 800);
     $b->js("document.querySelector('dialog').close()");
     foreach (['reports' => 'm03-reports', 'settings' => 'm04-settings'] as $hash => $name) {

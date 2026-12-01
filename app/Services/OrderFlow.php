@@ -169,6 +169,29 @@ final class OrderFlow
             }
             self::markPaid($userId, $order, (int) $payment['id'], self::receivedMethod($in, $payment, (int) $order['shop_id']));
         });
+        OnlinePayments::cancelOpen($orderId);
+    }
+
+    public static function completeByCustomer(int $userId, int $shopId, int $orderId): void
+    {
+        Database::tx(static function () use ($userId, $shopId, $orderId): void {
+            $order = self::lock($orderId);
+            if ($order === null || (int) $order['user_id'] !== $userId || (int) $order['shop_id'] !== $shopId) {
+                throw HttpError::notFound('ไม่พบออเดอร์สำหรับ QR ร้านนี้');
+            }
+            if ($order['status'] === 'COMPLETED') {
+                return;
+            }
+            if ($order['status'] !== 'READY') {
+                throw HttpError::conflict('INVALID_STATE', 'ยืนยันรับได้เมื่ออาหารพร้อม', ['status' => $order['status']]);
+            }
+            if (Database::value('SELECT status FROM payments WHERE order_id = ? FOR UPDATE', [$orderId]) !== 'PAID') {
+                throw HttpError::conflict('PAYMENT_REQUIRED', 'กรุณาชำระเงินและรอร้านยืนยันยอดก่อนรับอาหาร');
+            }
+            self::finishPickup($order, $userId, null);
+            Audit::log($userId, 'pickup.customer_confirm', 'order', $orderId, ['shop_id' => $shopId]);
+        });
+        OnlinePayments::cancelOpen($orderId);
     }
 
     /**
@@ -228,8 +251,7 @@ final class OrderFlow
             if ($reason !== null) {
                 Audit::log($userId, self::PICKUP_OVERRIDE, 'order', $orderId, ['shop_id' => (int) $order['shop_id'], 'reason' => $reason]);
             }
-            self::move($order, 'COMPLETED', $userId, $reason);
-            PickupTokens::spend($orderId);
+            self::finishPickup($order, $userId, $reason);
             return null;
         });
         if ($wrong !== null) {
@@ -237,6 +259,12 @@ final class OrderFlow
         }
         // Paid another way: the online QR must stop working.
         OnlinePayments::cancelOpen($orderId);
+    }
+
+    private static function finishPickup(array $order, int $userId, ?string $reason): void
+    {
+        self::move($order, 'COMPLETED', $userId, $reason);
+        PickupTokens::spend((int) $order['id']);
     }
 
     private static function scanLocked(): HttpError

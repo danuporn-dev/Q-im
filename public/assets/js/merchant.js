@@ -1,4 +1,5 @@
-import { $, METHOD, api, askReason, badge, icon, stars, refundHelp, refundRow, baht, busy, changes, dateTime, dialog, empty, failed, field, get, h, loading, loginForm, patch, picture, poll, post, queueNo, setCsrf, setPoll, time, toast, today, vendor } from './core.js';
+import { $, METHOD, api, askReason, badge, icon, stars, refundHelp, refundRow, baht, busy, changes, dateTime, dialog, empty, failed, field, get, h, loading, loginForm, patch, picture, poll, post, queueNo, setCsrf, setPoll, time, toast, today } from './core.js';
+import { qrData } from './qr.js';
 
 const app = $('#app');
 let me = null;
@@ -57,17 +58,20 @@ function render() {
 // ---- Orders -----------------------------------------------------------------
 
 async function orders(main) {
+  const id = shopId;
+  const name = me.shops.find((s) => s.id === id).name;
   const status = h('div.row');
   const board = h('div.board');
+  const qrButton = h('button.btn.ghost', { type: 'button', onclick: (e) => busy(e.currentTarget, () => showPickupCode(id, name)) }, 'QR รับอาหารของร้าน');
   const changed = changes();
   const draw = async () => {
-    const [list, shop] = await Promise.all([get(`/merchant/shops/${shopId}/orders?scope=active`), get(`/merchant/shops/${shopId}/settings`)]);
+    const [list, shop] = await Promise.all([get(`/merchant/shops/${id}/orders?scope=active`), get(`/merchant/shops/${id}/settings`)]);
     // Drawing unchanged cards again could swallow a click; the clock part keeps waiting times current.
     if (!changed([list, shop, Math.floor(Date.now() / 15000)])) return;
     const pending = list.filter((o) => o.status === 'PENDING');
     status.replaceChildren(
       h('span.badge.' + (shop.is_open ? 'open' : 'bad'), {}, shop.is_open ? 'เปิดรับออเดอร์' : shop.accepting_orders ? 'นอกเวลาเปิด' : 'หยุดรับออเดอร์'),
-      h('button.btn' + (shop.accepting_orders ? '.ghost' : ''), { type: 'button', onclick: (e) => busy(e.currentTarget, async () => { await patch(`/merchant/shops/${shopId}/settings`, { accepting_orders: !shop.accepting_orders }); await draw(); }) }, shop.accepting_orders ? 'หยุดรับชั่วคราว' : 'เปิดรับออเดอร์'),
+      h('button.btn' + (shop.accepting_orders ? '.ghost' : ''), { type: 'button', onclick: (e) => busy(e.currentTarget, async () => { await patch(`/merchant/shops/${id}/settings`, { accepting_orders: !shop.accepting_orders }); await draw(); }) }, shop.accepting_orders ? 'หยุดรับชั่วคราว' : 'เปิดรับออเดอร์'),
     );
     // Three taps (D31): รับออเดอร์ puts the order straight into กำลังทำ; ACCEPTED only remains on older orders.
     board.replaceChildren(...[[['PENDING'], 'ใหม่'], [['ACCEPTED', 'PREPARING'], 'กำลังทำ'], [['READY'], 'พร้อมรับ']].map(([states, label]) => {
@@ -76,7 +80,8 @@ async function orders(main) {
     }));
   };
   await draw();
-  main.replaceChildren(h('div.row.between', {}, h('h1', {}, 'ออเดอร์'), status), board);
+  if (!main.isConnected) return;
+  main.replaceChildren(h('div.row.between', {}, h('h1', {}, 'ออเดอร์'), h('div.row', {}, status, qrButton)), board);
   stop = poll(draw, 6000);
 }
 
@@ -165,12 +170,14 @@ function card(o, refresh, shop) {
   const waited = Math.floor((Date.now() - new Date(placed)) / 60000);
   const online = o.payment_method === 'STRIPE_PROMPTPAY';
   const paidOnline = online && o.payment_status === 'PAID';
+  const askMethod = shop.promptpay_enabled || byTransfer;
   const cooking = () => [button('อาหารพร้อม', act('ready')), button('ยกเลิก', reasoned('cancel', paidOnline ? 'ลูกค้าจ่ายออนไลน์แล้ว: ยกเลิกแล้วต้องคืนเงินเองใน Stripe Dashboard (ดูหน้ารอคืนเงิน)' : 'ยกเลิกออเดอร์ที่กำลังทำ', 'ยกเลิกออเดอร์', ['วัตถุดิบหมด', 'อุปกรณ์ขัดข้อง', 'ลูกค้าขอยกเลิก']), '.danger.ghost')];
   const buttons = {
     PENDING: () => [button('รับออเดอร์', act('accept')), button('ปฏิเสธ', reasoned('reject', paidOnline ? 'ลูกค้าจ่ายออนไลน์แล้ว: ปฏิเสธแล้วต้องคืนเงินเองใน Stripe Dashboard (ดูหน้ารอคืนเงิน)' : 'ปฏิเสธออเดอร์', 'ปฏิเสธ', ['วัตถุดิบหมด', 'ร้านกำลังจะปิด', 'ออเดอร์เต็ม']), '.danger.ghost')],
     ACCEPTED: cooking,
     PREPARING: cooking,
-    READY: () => [button('ส่งมอบ', (e) => pickup(o, refresh, e.currentTarget, shop.promptpay_enabled || byTransfer)),
+    READY: () => [o.payment_status === 'UNPAID' ? button('ยืนยันรับเงิน', () => confirmPayment(o, refresh, askMethod)) : null,
+      button('ส่งมอบด้วยตนเอง', () => pickup(o, refresh, askMethod), '.ghost'),
       o.can_no_show ? button('ลูกค้าไม่มารับ', reasoned('cancel', byTransfer ? 'ลูกค้าเลือก PromptPay: ตรวจว่าไม่มีเงินเข้าก่อนยกเลิก' : 'ยกเลิกเพราะลูกค้าไม่มารับ', 'ยกเลิกออเดอร์', ['ลูกค้าไม่มารับภายในเวลา', 'ติดต่อลูกค้าไม่ได้']), '.danger.ghost') : null],
   }[o.status]();
   const readyFor = o.ready_at ? Math.floor((Date.now() - new Date(o.ready_at)) / 60000) : 0;
@@ -185,23 +192,53 @@ function card(o, refresh, shop) {
       : online ? h('p.muted', {}, 'ลูกค้าเลือกจ่ายออนไลน์ · ยังไม่ชำระ', o.status === 'READY' ? ' (รับเงินสดแทนได้)' : '')
       : o.status === 'READY' ? h('p', {}, o.payment_status === 'PAID' ? [icon('check'), `ชำระแล้ว · ${METHOD[o.payment_method]}`] : byTransfer ? 'ยังไม่ชำระ · ลูกค้าเลือก PromptPay' : 'ยังไม่ชำระ') : (byTransfer ? h('p.muted', {}, 'ลูกค้าเลือก PromptPay') : null),
     o.refund_due ? h('p', {}, h('span.badge.bad', {}, 'รอคืนเงิน'), ' ดูหน้ารอคืนเงิน') : null,
+    o.status === 'READY' && o.payment_status === 'PAID' ? h('p.muted', {}, 'รอลูกค้าสแกน QR รับอาหารของร้าน') : null,
     h('div.row', {}, buttons));
 }
 
-/**
- * Hand-over: scan the customer's single-use QR (or type the full order number), then, if the order is not paid yet,
- * the shop confirms the money with its own tap. Nothing marks an order paid without that tap (D32).
- * Camera first; a photo, a USB scanner or typing when there is no camera.
- */
-async function pickup(o, refresh, button, askMethod) {
-  let stopCamera = () => {};
+async function showPickupCode(id, name) {
+  const { code } = await get(`/merchant/shops/${id}/pickup-code`);
+  const url = new URL('../customer/', location.href);
+  url.hash = `/pickup/${code}`;
+  const src = await qrData(url.href, 600);
+  await dialog('QR รับอาหารของร้าน', () => h('div.stack', {},
+    h('p', {}, h('strong', {}, name)),
+    h('p.muted', {}, 'แสดงหรือติด QR นี้ที่จุดรับอาหาร ให้ลูกค้าสแกนเพื่อยืนยันเมื่อได้รับอาหาร'),
+    h('p.muted', {}, 'ก่อนดาวน์โหลด ให้เปิดหน้าร้านผ่านที่อยู่เว็บที่มือถือเข้าถึงได้'),
+    h('div.qr', {}, h('img', { src, alt: `QR รับอาหารของ ${name}`, width: 232, height: 232 })),
+    h('div.row.end', {}, h('a.btn', { href: src, download: `qim-pickup-${id}.gif` }, 'ดาวน์โหลด QR'))));
+}
+
+function paymentForm(o, askMethod, confirm) {
+  let method = ['PROMPTPAY', 'PAY_AT_STORE'].includes(o.payment_method) ? o.payment_method : 'PAY_AT_STORE';
+  return [
+    h('p', {}, 'ตรวจสอบว่าได้รับเงินจากลูกค้าแล้ว ', h('b.price', {}, baht(o.total))),
+    askMethod ? h('fieldset', {}, h('legend', {}, 'รับเงินทางไหน'),
+      Object.entries({ PAY_AT_STORE: 'เงินสดที่ร้าน', PROMPTPAY: 'PromptPay (เห็นยอดเข้าบัญชีแล้ว)' }).map(([value, label]) =>
+        h('label.check', {}, h('input', { type: 'radio', name: 'method', value, checked: method === value, onchange: () => { method = value; } }), label))) : null,
+    o.payment_method === 'PROMPTPAY' ? h('p.notice', {}, 'ตรวจยอดเข้าบัญชีจากแอปธนาคารของร้าน สลิปของลูกค้าไม่ใช่หลักฐาน') : null,
+    h('button.btn.block', { type: 'button', onclick: (e) => confirm(askMethod ? { method } : {}, e.currentTarget) }, `ได้รับเงินแล้ว ${baht(o.total)}`),
+  ].filter(Boolean);
+}
+
+async function confirmPayment(o, refresh, askMethod) {
+  const paid = await dialog(`ยืนยันรับเงิน ${o.queue ? queueNo(o.queue.number) : ''}`, (close) =>
+    paymentForm(o, askMethod, (body, control) => busy(control, async () => {
+      await post(`/merchant/orders/${o.id}/payment`, body);
+      close(true);
+    })));
+  if (paid) {
+    toast('บันทึกการชำระแล้ว ให้ลูกค้าสแกน QR รับอาหาร');
+    await busy(null, refresh);
+  }
+}
+
+async function pickup(o, refresh, askMethod) {
   let sending = false;
-  let verified = null; // a body that passed the QR or reason check and now waits for the money
-  let wrong = '';
-  const paid = o.payment_status === 'PAID';
   const done = await dialog(`ส่งมอบ ${o.queue ? queueNo(o.queue.number) : ''}`, (close) => {
-    const scanArea = h('div');
-    const payArea = h('div', { hidden: true });
+    const form = h('div.stack');
+    const typed = h('input', { name: 'pickup_qr', maxlength: 80, autocomplete: 'off', autocapitalize: 'characters', required: true });
+    const reason = h('input', { maxlength: 300, required: true });
     const reasonBox = h('details', {});
     const send = async (body, control) => {
       if (sending) return;
@@ -212,140 +249,37 @@ async function pickup(o, refresh, button, askMethod) {
             await post(`/merchant/orders/${o.id}/complete`, body);
             close(true);
           } catch (e) {
-            if (e.code === 'PAYMENT_REQUIRED') return askMoney(body);
-            if (e.code === 'PICKUP_QR_LOCKED') lockScan(e.message);
+            if (e.code === 'PAYMENT_REQUIRED') {
+              form.replaceChildren(
+                h('p.notice', {}, body.pickup_qr ? 'เลขออเดอร์ถูกต้อง' : 'ระบบจะบันทึกเหตุผลเมื่อยืนยัน'),
+                ...paymentForm(o, askMethod, (payment, button) => send({ ...body, ...payment, payment_received: true }, button)));
+              form.querySelector('button').focus();
+              return;
+            }
+            if (e.code === 'PICKUP_QR_LOCKED') reasonBox.open = true;
             throw e;
           }
-          return undefined;
         });
       } finally {
         sending = false;
       }
     };
-    const askMoney = (body) => {
-      verified = body;
-      stopCamera();
-      scanArea.hidden = true;
-      let method = o.payment_method;
-      const choice = askMethod ? h('fieldset', {}, h('legend', {}, 'รับเงินทางไหน'), Object.entries({ PAY_AT_STORE: 'เงินสดที่ร้าน', PROMPTPAY: 'PromptPay (เห็นยอดเข้าบัญชีแล้ว)' }).map(([value, label]) => h('label.check', {}, h('input', { type: 'radio', name: 'method', value, checked: method === value, onchange: () => { method = value; } }), label))) : '';
-      const confirm = h('button.btn.block', { type: 'button', onclick: (e) => send({ ...verified, payment_received: true, ...(askMethod ? { method } : {}) }, e.currentTarget) }, `ได้รับเงินแล้ว ${baht(o.total)}`);
-      payArea.replaceChildren(
-        h('p.notice', {}, body.pickup_qr ? [icon('check'), 'QR ถูกต้อง'] : 'ส่งมอบโดยไม่สแกน QR (บันทึกเหตุผลแล้วเมื่อยืนยัน)'),
-        h('p', {}, 'เก็บเงินจากลูกค้า ', h('b.price', {}, baht(o.total)), ' แล้วกดยืนยัน'),
-        byTransferNote(), choice,
-        confirm,
-        h('p.muted', {}, 'ยังไม่ได้รับเงิน: ปิดหน้าต่างนี้ ออเดอร์ยังพร้อมรับเหมือนเดิม'),
-      );
-      payArea.hidden = false;
-      confirm.focus();
+    const submit = (key, input) => (e) => {
+      e.preventDefault();
+      if (input.value.trim()) send({ [key]: input.value.trim() }, e.submitter);
     };
-    const byTransferNote = () => (o.payment_method === 'PROMPTPAY' ? h('p.notice', {}, 'ลูกค้าเลือก PromptPay: เปิดแอปธนาคารของร้านตรวจว่ายอดเข้าจริง ภาพหน้าจอหรือสลิปของลูกค้าไม่ใช่หลักฐาน') : '');
-    const lockScan = (message) => {
-      stopCamera();
-      scanArea.replaceChildren(h('p.notice.bad', { role: 'alert' }, message));
-      reasonBox.open = true;
-    };
-    const scanned = async (text) => {
-      if (verified || text === wrong) return; // the same wrong code stays in front of the camera
-      if (text.startsWith('000201')) { wrong = text; toast('นั่นคือ QR PromptPay ให้สแกน QR รับอาหาร', 'bad'); return; }
-      await send({ pickup_qr: text.trim() }, null);
-      if (!verified) wrong = text;
-    };
-    const note = h('p.muted', { role: 'status' }, 'กำลังเปิดกล้อง…');
-    const video = h('video.scan', { playsinline: true, muted: true, 'aria-label': 'ภาพจากกล้อง' });
-    video.muted = true;
-    const photo = h('input', { type: 'file', accept: 'image/*', capture: 'environment', onchange: () => busy(photo, async () => {
-      const text = photo.files[0] ? await readPhoto(photo.files[0]) : null;
-      photo.value = '';
-      if (!text) throw new Error('ไม่พบ QR ในรูป ลองถ่ายใหม่ให้ชัดและเต็มกรอบ');
-      wrong = '';
-      await scanned(text);
-    }) });
-    const typed = h('input', { name: 'pickup_qr', maxlength: 80, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
-    const typedButton = h('button.btn.ghost', { type: 'submit' }, 'ตรวจ');
-    const reason = h('input', { maxlength: 300 });
-    const reasonButton = h('button.btn.ghost', { type: 'submit' }, 'ส่งมอบโดยไม่สแกน');
-    camera(video, scanned).then((stop) => {
-      stopCamera = stop;
-      if (verified || scanArea.hidden) stop();
-      else note.textContent = 'หันกล้องไปที่ QR บนมือถือลูกค้า';
-    }).catch((e) => { video.hidden = true; note.textContent = e.message; typed.focus(); });
-    scanArea.append(
-      video, note,
-      field('ไม่มีกล้อง: ถ่ายรูป QR', photo),
-      h('form', { onsubmit: (e) => { e.preventDefault(); if (typed.value.trim()) send({ pickup_qr: typed.value.trim() }, typedButton); } },
-        field('เครื่องสแกน หรือพิมพ์เลขออเดอร์เต็มจากหน้าจอลูกค้า', h('div.row', {}, h('div.grow', {}, typed), typedButton))),
-    );
-    reasonBox.append(h('summary', {}, 'ลูกค้าแสดง QR ไม่ได้'), h('form', { onsubmit: (e) => { e.preventDefault(); send({ override_reason: reason.value.trim() }, reasonButton); } },
-      field('เหตุผลและวิธีที่ตรวจสอบ', reason, 'ระบบบันทึกไว้ให้ผู้ดูแลตรวจสอบ'), h('div.row.end', {}, reasonButton)));
-    return [
-      h('p.notice', {}, paid ? [icon('check'), 'ชำระแล้ว สแกน QR เพื่อส่งมอบ'] : h('span', {}, 'ยอด ', h('b', {}, baht(o.total)), ' สแกน QR ก่อน แล้วยืนยันรับเงิน')),
-      lines(o),
-      scanArea, payArea, h('div', {}, reasonBox),
-    ];
+    reasonBox.append(h('summary', {}, 'ตรวจสอบด้วยวิธีอื่น'),
+      h('form.stack', { onsubmit: submit('override_reason', reason) },
+        field('เหตุผลและวิธีที่ตรวจสอบ', reason, 'ระบบบันทึกไว้ให้ผู้ดูแลตรวจสอบ'),
+        h('button.btn.ghost', { type: 'submit' }, 'ส่งมอบโดยไม่สแกน')));
+    form.append(h('form.stack', { onsubmit: submit('pickup_qr', typed) },
+      field('เลขออเดอร์เต็มจากหน้าจอลูกค้า', typed), h('button.btn.ghost', { type: 'submit' }, 'ตรวจ')), reasonBox);
+    return [h('p.notice', {}, 'ใช้เมื่อลูกค้าสแกน QR ของร้านไม่ได้'), lines(o), form];
   });
-  stopCamera();
-  if (done) toast('ส่งมอบเรียบร้อย');
-  await busy(button, refresh);
-}
-
-/** One reader for camera frames and photos: BarcodeDetector where the browser has it, jsQR otherwise. */
-let reader = null;
-function qrReader() {
-  reader ??= (async () => {
-    if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
-      const detector = new BarcodeDetector({ formats: ['qr_code'] });
-      return async (source) => (await detector.detect(source))[0]?.rawValue || null;
-    }
-    const jsQR = await vendor('jsQR.min.js', 'jsQR');
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    return async (source) => {
-      const w = source.videoWidth || source.width;
-      const ht = source.videoHeight || source.height;
-      if (!w || !ht) return null;
-      const scale = Math.min(1, 800 / Math.max(w, ht));
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(ht * scale);
-      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-      const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      return jsQR(data, width, height)?.data || null;
-    };
-  })().catch((e) => { reader = null; throw e; });
-  return reader;
-}
-
-async function readPhoto(file) {
-  const read = await qrReader();
-  const bitmap = await createImageBitmap(file);
-  try { return await read(bitmap); } finally { bitmap.close(); }
-}
-
-/** Starts the back camera and calls found(text) for each QR seen; resolves with stop(). */
-async function camera(video, found) {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error('เบราว์เซอร์นี้เปิดกล้องไม่ได้ (กล้องต้องใช้ HTTPS) ใช้รูปถ่ายหรือพิมพ์เลขออเดอร์แทน');
-  const read = await qrReader();
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-  } catch (e) {
-    throw new Error('เปิดกล้องไม่ได้ ตรวจสิทธิ์กล้อง หรือใช้รูปถ่ายหรือพิมพ์เลขออเดอร์แทน');
+  if (done) {
+    toast('ส่งมอบเรียบร้อย');
+    await busy(null, refresh);
   }
-  let stopped = false;
-  const stop = () => { stopped = true; stream.getTracks().forEach((t) => t.stop()); };
-  video.srcObject = stream;
-  await video.play().catch(() => {});
-  const tick = async () => {
-    if (!video.isConnected) stop(); // the dialog closed, perhaps while the camera was starting
-    if (stopped) return;
-    try {
-      const text = video.readyState >= 2 ? await read(video) : null;
-      if (text && !stopped) await found(text);
-    } catch (e) { /* a frame that cannot be read is skipped */ }
-    if (!stopped) setTimeout(tick, 250);
-  };
-  tick();
-  return stop;
 }
 
 async function history(main, page = 1) {

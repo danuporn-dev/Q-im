@@ -1,8 +1,11 @@
-import { $, METHOD, STATUS, api, badge, icon, stars, baht, busy, changes, confirmBox, dateTime, dialog, empty, eta, failed, get, h, loading, picture, poll, post, put, queueNo, setCsrf, setPoll, time, toast, vendor } from './core.js';
+import { $, METHOD, STATUS, api, badge, icon, stars, baht, busy, changes, confirmBox, dateTime, dialog, eta, failed, get, h, loading, picture, poll, post, put, queueNo, setCsrf, setPoll, time, toast } from './core.js';
 import { INFO } from './info.js';
+import { camera, qrData, readPhoto } from './qr.js';
 
 const app = $('#app');
-let config = { liff_id: null, dev_login: false };
+const pickupLoginHint = 'เข้าสู่ระบบเพื่อดูออเดอร์พร้อมรับของคุณที่ร้านนี้';
+const loginUnavailable = 'การเข้าสู่ระบบสำหรับลูกค้ายังไม่เปิดใช้งาน';
+let config = { dev_login: false };
 let me = null;
 let cart = null;
 let stop = () => {};
@@ -86,21 +89,6 @@ async function boot() {
     config = await get('/config');
     setPoll(config.poll_seconds);
     await loadMe();
-    if (config.liff_id) {
-      // Loaded only when LINE is configured; the site still works without it.
-      const liff = await import('./liff.js');
-      const token = await liff.initLiff(config.liff_id);
-      if (token) {
-        // Always confirm who is using LINE now; an older session may belong to someone else.
-        try {
-          await post('/auth/line', { id_token: token });
-          await loadMe();
-        } catch (e) {
-          if (!me && e.code === 'INVALID_IDENTITY') liff.renew();
-          else if (!me) throw e;
-        }
-      }
-    }
   } catch (e) {
     if (!me) toast(e.message, 'bad');
   }
@@ -113,28 +101,22 @@ async function boot() {
 /** Resolves true when signed in. */
 async function requireLogin() {
   if (me) return true;
-  if (config.liff_id) {
-    const { login } = await import('./liff.js');
-    login();
-    return false;
-  }
   if (!config.dev_login) {
-    toast('กรุณาเปิดจากเมนูใน LINE', 'bad');
+    toast(loginUnavailable, 'bad');
     return false;
   }
   return (await dialog('เข้าสู่ระบบสาธิต', (close) => demoLogin(() => close(true)))) === true;
 }
 
-// Both need the server to run with APP_ENV=development; /auth/dev does not exist otherwise.
+// Demo accounts are available when APP_ENV=development.
 let demoCode = ''; // kept for this page only, so switching customers does not ask again
-const demoLogin = (done) => h('section.demologin.stack', {}, h('p.notice', {}, 'โหมดสาธิต ใช้แทน LINE Login แตะเพื่อเข้าเป็นลูกค้า'),
+const demoLogin = (done) => h('section.demologin.stack', {}, h('p.notice', {}, 'เลือกบัญชีสาธิตเพื่อเข้าใช้งาน'),
   config.demo_code_required ? h('label.field', {}, h('span', {}, 'รหัสเข้าชมการสาธิต'), h('input', { type: 'password', name: 'access_code', autocomplete: 'off', maxlength: 200, value: demoCode, oninput: (e) => { demoCode = e.target.value; } })) : null,
   Object.entries(config.demo_customers || {}).map(([key, name]) => h('button.btn.ghost.block', { type: 'button', onclick: (e) => busy(e.currentTarget, async () => {
     await post('/auth/dev', config.demo_code_required ? { customer: key, access_code: demoCode.trim() } : { customer: key });
     await loadMe();
     await done();
   }) }, `${name} (ลูกค้าสาธิต)`)));
-const demoBar = () => (config.dev_login ? h('aside.demobar', { 'aria-label': 'โหมดสาธิต' }, h('strong', {}, 'โหมดสาธิต'), h('span', {}, me ? me.display_name : 'ไม่ใช่ LINE จริง'), me ? h('a', { href: '#/messages' }, 'จำลองข้อความ LINE') : null) : '');
 
 // ---- Layout -----------------------------------------------------------------
 
@@ -155,7 +137,6 @@ function frame(tab, content, hideCart = false) {
   const showCart = !hideCart && cart?.count > 0;
   document.body.classList.toggle('has-cart', showCart);
   app.replaceChildren(
-    demoBar(),
     h('main.shell', {}, content),
     showCart ? h('div.cartbar', {}, h('a.btn', { href: '#/cart' }, h('span', {}, `ตะกร้า ${cart.count} รายการ`), h('span', {}, baht(cart.total)))) : '',
     h('nav.tabbar', { 'aria-label': 'เมนูหลัก' }, TABS.map(([k, href, label]) => (k === 'cart' ? cartTab(k === tab) : h('a', { href, 'aria-current': k === tab ? 'page' : null }, icon(k), label)))),
@@ -170,7 +151,7 @@ async function route() {
   stop = () => {};
   const mine = ++turn;
   const [, page = '', id] = (location.hash || '#/').split('?')[0].split('/');
-  const routes = { '': home, search, shop, cart: cartPage, orders, order, profile, help, privacy, faq, about, favorites, reviews, notifications, ...(config.dev_login ? { messages } : {}) };
+  const routes = { '': home, search, shop, cart: cartPage, orders, order, pickup: shopPickup, profile, help, privacy, faq, about, favorites, reviews, notifications };
   const show = routes[page] || home;
   const alive = () => mine === turn;
   const load = async () => {
@@ -179,7 +160,11 @@ async function route() {
       await show(alive, id);
     } catch (e) {
       if (!alive()) return;
-      if (e.status === 401) { me = null; cart = null; }
+      if (e.status === 401) {
+        me = null;
+        cart = null;
+        if (page === 'pickup') return needLogin('orders', pickupLoginHint);
+      }
       frame('', failed(e, load), true);
     }
     scrollTo(0, 0);
@@ -367,7 +352,7 @@ async function home(alive) {
     h('header.topbar.homebar', {}, h('p.brandline', {}, h('b.brand', {}, 'Q-im'), h('span', {}, 'สั่งก่อน เดินไปรับเมื่ออาหารเสร็จ')), me ? bell() : null),
     courtBox,
     h('a.searchbar', { href: '#/search' }, icon('search'), h('span', {}, 'ค้นหาเมนูหรือร้าน')),
-    !me && config.dev_login && !config.liff_id ? demoLogin(route) : null,
+    !me && config.dev_login ? demoLogin(route) : null,
     crowdCard,
     cats,
     h('h2.section', {}, 'ร้านในโรงอาหาร'), list,
@@ -579,9 +564,9 @@ const checkout = (button, redraw) => busy(button, async () => {
 
 // ---- Orders -----------------------------------------------------------------
 
-function needLogin(tab) {
-  if (config.dev_login && !config.liff_id) return frame(tab, [header('เข้าสู่ระบบ'), demoLogin(route)], true);
-  frame(tab, [header('เข้าสู่ระบบ'), blank('profile', 'เข้าสู่ระบบก่อน', 'ต้องรู้ว่าใครสั่ง เพื่อออกคิวและแจ้งเมื่ออาหารพร้อม', h('button.btn', { type: 'button', onclick: async () => { if (await requireLogin()) route(); } }, config.liff_id ? 'เข้าสู่ระบบด้วย LINE' : 'เข้าสู่ระบบ'))], true);
+function needLogin(tab, hint) {
+  if (config.dev_login) return frame(tab, [header('เข้าสู่ระบบ'), hint ? h('p.muted', {}, hint) : null, demoLogin(route)], true);
+  frame(tab, [header('บัญชีลูกค้า'), blank('profile', loginUnavailable, null, h('a.btn', { href: '#/' }, 'ดูร้านและเมนู'))], true);
   return undefined;
 }
 
@@ -637,6 +622,104 @@ async function order(alive, id) {
   return undefined;
 }
 
+async function scanShopPickup(shopId) {
+  const trackingHash = location.hash;
+  let stopCamera = () => {};
+  const code = await dialog('สแกน QR รับอาหารของร้าน', (close) => {
+    const video = h('video.scan', { playsinline: true, muted: true, 'aria-label': 'ภาพจากกล้อง' });
+    video.muted = true;
+    const note = h('p.muted', { role: 'status' }, 'กำลังเปิดกล้อง…');
+    const result = h('p.notice', { role: 'status', hidden: true });
+    const read = (text) => {
+      if (!video.isConnected) return;
+      let key;
+      try {
+        const url = new URL(text);
+        if (['https:', 'http:'].includes(url.protocol) && url.pathname.endsWith('/customer/')) {
+          key = /^#\/pickup\/([0-9a-f]{32})$/.exec(url.hash)?.[1];
+        }
+      } catch (e) { /* not a link */ }
+      if (key) {
+        stopCamera();
+        close(key);
+      } else {
+        result.hidden = false;
+        const message = text?.startsWith('000201')
+          ? 'นี่คือ QR สำหรับจ่ายเงิน กรุณาสแกนป้าย QR รับอาหารของร้าน'
+          : text ? 'กรุณาสแกนป้าย QR รับอาหารของร้าน' : 'ไม่พบ QR ในรูป ลองเลือกรูปที่คมชัด';
+        if (result.textContent !== message) result.textContent = message;
+      }
+    };
+    const photo = h('input', { type: 'file', accept: 'image/*', onchange: async () => {
+      try {
+        if (photo.files[0]) read(await readPhoto(photo.files[0]));
+      } catch (e) {
+        read(null);
+      } finally {
+        photo.value = '';
+      }
+    } });
+    camera(video, read).then((stop) => {
+      stopCamera = stop;
+      if (!video.isConnected) stop();
+      else note.textContent = 'หันกล้องไปที่ QR รับอาหารตรงจุดรับของร้าน';
+    }).catch((e) => {
+      video.hidden = true;
+      note.textContent = e.message;
+    });
+    return [video, note, h('label.field', {}, 'เลือกรูป QR รับอาหาร', photo), result];
+  });
+  stopCamera();
+  if (code && location.hash === trackingHash) location.hash = `#/pickup/${code}?shop=${shopId}`;
+}
+
+async function shopPickup(alive, code) {
+  if (!me) return needLogin('orders', pickupLoginHint);
+  if (!/^[0-9a-f]{32}$/.test(code || '')) throw new Error('QR รับอาหารไม่ถูกต้อง กรุณาสแกนป้ายที่จุดรับอาหารอีกครั้ง');
+  const expectedShop = new URLSearchParams(location.hash.split('?')[1]).get('shop');
+  const panel = h('div');
+  const changed = changes();
+  let page = 1;
+  const draw = async () => {
+    const { data: { shop, orders }, meta } = await api('GET', `/pickup/${code}?page=${page}`);
+    if (!alive() || !changed([shop, orders, meta])) return;
+    if (expectedShop && expectedShop !== String(shop.id)) {
+      panel.replaceChildren(blank('orders', 'QR นี้เป็นของอีกร้าน', 'กรุณาสแกน QR ที่จุดรับอาหารของร้านที่คุณสั่ง'));
+      return;
+    }
+    const pages = Math.max(1, Math.ceil(meta.total / meta.per_page));
+    if (page > pages) {
+      page = pages;
+      await draw();
+      return;
+    }
+    const cards = orders.map((o) => {
+      const paid = o.payment_status === 'PAID';
+      return h('article.sect.stack', {},
+        h('div.row.between', {}, h('h3', {}, o.queue ? queueNo(o.queue.number) : o.order_no), h('b.price', {}, baht(o.total))),
+        h('p', {}, o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')),
+        h('p.muted', {}, o.order_no),
+        h('p.notice', {}, paid ? 'ชำระแล้ว กดยืนยันเมื่อได้รับอาหาร' : 'กรุณาชำระเงินและรอร้านยืนยันยอด'),
+        paid ? h('button.btn.block', { type: 'button', onclick: (e) => busy(e.currentTarget, async () => {
+          await post(`/pickup/${code}/orders/${o.id}`);
+          if (alive()) location.hash = `#/order/${o.id}`;
+        }) }, 'ยืนยันว่าได้รับอาหารแล้ว') : h('a.btn.ghost.block', { href: `#/order/${o.id}` }, 'ดูออเดอร์และการชำระเงิน'));
+    });
+    const go = (delta) => (e) => busy(e.currentTarget, async () => { page += delta; await draw(); });
+    panel.replaceChildren(h('div.stack', {},
+      h('h2', {}, shop.name),
+      cards.length ? cards : blank('orders', 'ไม่มีออเดอร์พร้อมรับที่ร้านนี้', 'ตรวจสถานะออเดอร์หรือสแกน QR ของร้านที่สั่ง'),
+      pages > 1 ? h('div.row.between', {},
+        h('button.btn.ghost', { type: 'button', disabled: page === 1, onclick: go(-1) }, 'ก่อนหน้า'),
+        `${page} / ${pages}`,
+        h('button.btn.ghost', { type: 'button', disabled: page === pages, onclick: go(1) }, 'ถัดไป')) : null));
+  };
+  await draw();
+  if (!alive()) return;
+  frame('orders', [header('รับอาหาร', '#/orders'), panel], true);
+  stop = poll(draw, 4000);
+}
+
 function tracking(o, redraw) {
   const closed = ['REJECTED', 'CANCELLED'].includes(o.status);
   const headline = {
@@ -663,10 +746,10 @@ function tracking(o, redraw) {
       h('div.eyebrow', {}, !headline[0] && o.queue ? `คิวของคุณ · ${o.shop.name}` : o.shop.name), h('div.no' + (headline[0] ? '.words' : ''), {}, headline[0] || (o.queue ? queueNo(o.queue.number) : '')),
       cooking ? h('div.etabox', {}, h('b', {}, eta(o.eta_minutes)), h('span', {}, 'ก่อนรับได้')) : null, headline[1] ? h('div.say', {}, headline[1]) : null),
     closed ? null : h('section.sect.pickup', {},
-      o.pickup?.qr ? [h('h2', {}, 'QR รับอาหาร'), h('p.muted', {}, 'ให้ร้านสแกนตอนรับอาหาร ใช้ได้ครั้งเดียว'), qrImage(o.pickup.qr, 'QR รับอาหาร')] : null,
-      o.pickup?.expired ? h('p.notice', {}, 'QR หมดอายุแล้ว แจ้งเลขออเดอร์ด้านล่างกับร้าน') : null,
-      o.pickup?.unavailable ? h('p.notice', { role: 'alert' }, 'แสดง QR รับอาหารไม่ได้ในขณะนี้ แจ้งเลขออเดอร์ด้านล่างกับร้าน') : null,
-      ['PENDING', 'ACCEPTED', 'PREPARING'].includes(o.status) ? h('p.muted', {}, 'QR รับอาหารจะแสดงเมื่ออาหารพร้อม') : null,
+      o.status === 'READY' ? [h('h2', {}, 'รับอาหารที่ร้าน'), h('p.muted', {}, 'สแกน QR ของร้านที่จุดรับ แล้วกดยืนยันเมื่อได้รับอาหาร'),
+        h('button.btn.block', { type: 'button', onclick: () => scanShopPickup(o.shop.id) }, 'สแกน QR รับอาหารของร้าน'),
+        h('p.muted', {}, 'สแกนไม่ได้ ให้แจ้งเลขออเดอร์เต็มกับร้าน')] : null,
+      ['PENDING', 'ACCEPTED', 'PREPARING'].includes(o.status) ? h('p.muted', {}, 'เมื่ออาหารพร้อม ให้สแกน QR ที่จุดรับอาหาร') : null,
       h('div.orderno', {}, h('span.muted', {}, 'เลขออเดอร์'), h('b.code', {}, o.order_no))),
     o.promptpay ? h('section.sect.pickup', {}, h('h2', {}, 'จ่ายเงินด้วย PromptPay'), o.promptpay.payload
       ? [h('p.muted', {}, 'สแกนด้วยแอปธนาคาร ตรวจชื่อผู้รับและยอดก่อนโอน (QR นี้ไม่ใช่ QR รับอาหาร)'), qrImage(o.promptpay.payload, 'QR จ่ายเงิน PromptPay'), h('div.bigprice', {}, baht(o.promptpay.amount)), h('p.notice', {}, 'รอร้านตรวจสอบยอด การสแกนยังไม่ถือว่าชำระแล้ว')]
@@ -751,7 +834,7 @@ function onlinePayment(o, redraw) {
 
 const refundNote = () => h('p.notice', { role: 'status' }, 'ร้านปฏิเสธหรือยกเลิกออเดอร์นี้หลังจ่ายเงินออนไลน์ หรือเงินเข้าหลังหมดเวลา ร้านจะคืนเงินให้ทาง Stripe ซึ่งจะส่งอีเมลขอเลขบัญชีจากผู้ให้บริการ กรุณาติดต่อร้านถ้ายังไม่ได้รับเงินคืน');
 
-/** Draws one QR code: the single-use pickup token, or the PromptPay text. */
+/** Draws and caches the payment QR across tracking updates. */
 const qrCache = new Map();
 function qrImage(text, label) {
   const box = h('div.qr', { role: 'img', 'aria-label': label });
@@ -760,15 +843,10 @@ function qrImage(text, label) {
     show(qrCache.get(text));
   } else {
     box.append(h('div.spinner', { 'aria-hidden': 'true' }));
-    vendor('qrcode.js', 'qrcode').then((qrcode) => {
-      const qr = qrcode(0, 'M');
-      qr.addData(text);
-      qr.make();
-      // 232 px wide whatever the size of the code, so it scans from a phone held at arm's length.
-      const cell = Math.max(2, Math.floor(232 / (qr.getModuleCount() + 8)));
-      qrCache.set(text, qr.createDataURL(cell, cell * 4));
-      show(qrCache.get(text));
-    }).catch(() => box.replaceChildren(h('p.muted', {}, 'แสดง QR ไม่ได้ แจ้งเลขออเดอร์ด้านล่างกับร้าน')));
+    qrData(text).then((src) => {
+      qrCache.set(text, src);
+      show(src);
+    }).catch(() => box.replaceChildren(h('p.muted', {}, 'แสดง QR ไม่ได้ กรุณาลองใหม่')));
   }
   return box;
 }
@@ -779,21 +857,20 @@ const rowLink = (href, iconName, text) => h('a.rowlink', { href }, icon(iconName
 
 async function profile() {
   if (!me) return needLogin('profile');
-  frame('profile', [header('โปรไฟล์'), h('div.profilehead', {}, picture(me.avatar_url, me.display_name, 'pic.avatar'), h('h2', {}, me.display_name)),
+  frame('profile', [header('โปรไฟล์'), h('div.profilehead', {}, picture(null, me.display_name, 'pic.avatar'), h('h2', {}, me.display_name)),
     h('nav.rowlist', { 'aria-label': 'บัญชี' }, bell(true), rowLink('#/favorites', 'heart', 'รายการโปรดของฉัน'), rowLink('#/help', 'info', 'วิธีใช้งานและติดต่อ'),
       h('button.rowlink.danger', { type: 'button', onclick: (e) => busy(e.currentTarget, async () => {
         await post('/auth/logout');
-        if (config.liff_id) { const { logout } = await import('./liff.js'); logout(); }
         me = null;
         cart = null;
         location.hash = '#/';
       }) }, icon('logout'), h('span.grow', {}, 'ออกจากระบบ'))),
-    h('section.sect', {}, h('h2', {}, 'ความเป็นส่วนตัว'), h('p', {}, 'Q-im เก็บรหัสผู้ใช้ LINE ชื่อ และรูปโปรไฟล์ เพื่อระบุตัวตนและแจ้งสถานะออเดอร์ ร้านเห็นเพียงรายการอาหารและหมายเหตุที่คุณเขียน ประวัติออเดอร์เก็บไว้เพื่อการตรวจสอบและรายงาน'), h('p', {}, infoLinks()))]);
+    h('section.sect', {}, h('h2', {}, 'ความเป็นส่วนตัว'), h('p', {}, 'Q-im ใช้ข้อมูลบัญชีเพื่อแสดงออเดอร์และแจ้งเตือนสถานะบนเว็บ ร้านเห็นข้อมูลที่ใช้จัดเตรียมและส่งมอบออเดอร์ เช่น รายการอาหารและหมายเหตุ'), h('p', {}, infoLinks()))]);
   return undefined;
 }
 
 async function help() {
-  frame('profile', [header('วิธีใช้งาน', '#/profile'), h('section.sect', {}, h('ol.howto', {}, ['เลือกร้านและเมนู แล้วเพิ่มลงตะกร้า', 'ยืนยันออเดอร์ ยังไม่ต้องจ่ายเงิน', 'ร้านรับออเดอร์ ระบบออกหมายเลขคิวให้อัตโนมัติ', 'เมื่อสถานะเป็นพร้อมรับ เดินไปที่ร้าน', 'เมื่อพร้อมรับ ให้ร้านสแกน QR รับอาหาร ชำระเงิน แล้วรับอาหาร'].map((t) => h('li', {}, t))), h('p.muted', {}, 'เวลารอเป็นค่าประมาณ ต้องการแก้ไขหรือยกเลิกหลังร้านรับออเดอร์ กรุณาติดต่อร้านโดยตรง')), h('p', {}, infoLinks())]);
+  frame('profile', [header('วิธีใช้งาน', '#/profile'), h('section.sect', {}, h('ol.howto', {}, ['เลือกร้านและเมนู แล้วเพิ่มลงตะกร้า', 'ยืนยันออเดอร์และเลือกวิธีชำระเงิน', 'ร้านรับออเดอร์ ระบบออกหมายเลขคิวให้อัตโนมัติ', 'เมื่อสถานะเป็นพร้อมรับ เดินไปที่ร้านและชำระเงินหากยังไม่ได้จ่าย', 'สแกน QR ที่จุดรับอาหารของร้าน เลือกออเดอร์ แล้วกดยืนยันเมื่อได้รับอาหาร'].map((t) => h('li', {}, t))), h('p.muted', {}, 'เวลารอเป็นค่าประมาณ ต้องการแก้ไขหรือยกเลิกหลังร้านรับออเดอร์ กรุณาติดต่อร้านโดยตรง')), h('p', {}, infoLinks())]);
 }
 
 const infoLinks = () => ['privacy', 'faq', 'about'].map((k) => h('a.textlink', { href: `#/${k}` }, INFO[k][0]));
@@ -801,23 +878,5 @@ const info = (key) => async () => frame('profile', [header(INFO[key][0], '#/prof
 const privacy = info('privacy');
 const faq = info('faq');
 const about = info('about');
-
-/** Demo only: the outbox of this customer as a chat. Nothing is sent to LINE. */
-async function messages(alive) {
-  if (!me) return needLogin('orders');
-  const box = h('div.chat', { 'aria-live': 'polite' });
-  const changed = changes();
-  const draw = async () => {
-    const list = await get('/dev/messages');
-    if (!changed(list)) return;
-    box.replaceChildren(...(list.length ? list.map((m) => h('article.bubble', {}, h('p', {}, m.text), h('a', { href: `#/order/${m.order_id}` }, 'ดูออเดอร์'), h('div.muted', {}, time(m.created_at), ' · จำลอง ยังไม่ได้ส่ง'))) : [empty('ยังไม่มีข้อความ ระบบจะเตรียมข้อความเมื่อร้านรับออเดอร์และเมื่ออาหารพร้อม')]));
-    if (alive()) scrollTo(0, document.body.scrollHeight);
-  };
-  await draw();
-  if (!alive()) return undefined;
-  frame('orders', [header('จำลองข้อความ LINE', '#/orders'), h('p.notice', {}, 'ภาพจำลองเพื่อการสาธิต ไม่ได้ส่งผ่าน LINE จริง แสดงข้อความที่ระบบเตรียมไว้ให้ลูกค้าเมื่อเชื่อมต่อ LINE แล้ว'), box], true);
-  stop = poll(draw, 6000);
-  return undefined;
-}
 
 boot();

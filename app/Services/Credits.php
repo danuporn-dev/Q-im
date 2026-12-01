@@ -57,7 +57,7 @@ final class Credits
         echo '<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
             '<title>เครดิตรูปภาพ · Q-im</title><link rel="stylesheet" href="assets/css/app.css"></head><body><main class="page credits">',
             '<p><a href="customer/">‹ กลับไปสั่งอาหาร</a></p><h1>เครดิตรูปภาพ</h1>',
-            '<p class="muted">รูปเมนูในการสาธิตมาจาก Wikimedia Commons ภายใต้ใบอนุญาตที่ระบุ ระบบย่อรูปและบันทึกใหม่เป็น JPEG โดยไม่ครอป เมนูที่ไม่มีรูปในตารางแสดงภาพวาดของระบบเอง</p>';
+            '<p class="muted">รูปเมนูและรูปประจำร้านสาธิตมาจาก Wikimedia Commons และ Flickr ตามใบอนุญาตในตาราง ระบบย่อและบันทึกรูปใหม่เป็น JPEG คอลัมน์การปรับระบุรายการที่ใช้ภาพอาหารประกอบ</p>';
         if ($rows === []) {
             echo '<p>ยังไม่มีรูปที่ต้องให้เครดิต</p>';
         } else {

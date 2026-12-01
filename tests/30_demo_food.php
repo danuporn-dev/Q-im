@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Demo menu photos from Wikimedia Commons (D41): every file credited under an open licence, small, and accepted
+// Demo menu and shop photos: every file credited under an open licence, small, and accepted
 // by the same checks as an upload; the /credits page lists them with every cell escaped.
 
 use App\Services\Credits;
@@ -13,7 +13,7 @@ $byFile = array_column($rows, null, 1);
 $files = array_map('basename', glob("$dir/*.{jpg,jpeg,png,webp}", GLOB_BRACE) ?: []);
 
 T::group('T56 demo photos: credited, open licence, small, safe');
-T::eq(['เมนู', 'ไฟล์', 'ไฟล์ต้นทาง', 'ผู้ถ่าย', 'ใบอนุญาต', 'ลิงก์ใบอนุญาต', 'หน้าไฟล์ใน Commons', 'วันที่โหลด', 'การปรับ'], $head, 'credits table columns');
+T::eq(['รายการ', 'ไฟล์', 'ชื่อต้นทาง', 'ผู้ถ่าย', 'ใบอนุญาต', 'ลิงก์ใบอนุญาต', 'หน้าต้นทาง', 'วันที่โหลด', 'การปรับ'], $head, 'credits table columns');
 T::eq([], array_values(array_diff($files, array_keys($byFile))), 'every photo has a row in CREDITS.md');
 T::eq([], array_values(array_diff(array_keys($byFile), $files)), 'every row has its photo');
 $bad = [];
@@ -31,8 +31,8 @@ foreach ($files as $file) {
     if (str_starts_with($licence, 'CC BY') && in_array(trim($row[3] ?? ''), ['', '-'], true)) {
         $bad[] = "$file: CC BY without author";
     }
-    if (!preg_match('#^https://commons\.wikimedia\.org/wiki/File:#', $row[6] ?? '')) {
-        $bad[] = "$file: no Commons page";
+    if (!preg_match('#^https://(?:commons\.wikimedia\.org/wiki/File:[^\s]+|www\.flickr\.com/photos/[^/\s]+/\d+/?$)#D', $row[6] ?? '')) {
+        $bad[] = "$file: no Commons or Flickr source page";
     }
     if (str_contains((string) file_get_contents($path), 'Exif')) {
         $bad[] = "$file: metadata left";

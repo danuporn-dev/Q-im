@@ -14,6 +14,7 @@ use App\Services\Orders;
 use App\Services\Reports;
 use App\Services\Reviews;
 use App\Services\ShopAdmin;
+use App\Services\ShopPickup;
 use App\Support\Input;
 use App\Support\RateLimiter;
 use App\Support\Request;
@@ -35,6 +36,12 @@ final class MerchantController
         $order = Orders::shopOrder($orderId);
         Auth::requireShop($user['id'], (int) $order['shop']['id'], 'ไม่พบออเดอร์');
         return [$order, 200];
+    }
+
+    public static function pickupCode(Request $q, int $shopId): array
+    {
+        self::member($q, $shopId);
+        return [['code' => ShopPickup::code($shopId)], 200];
     }
 
     /** Handler for one state transition. */

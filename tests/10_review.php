@@ -36,7 +36,7 @@ foreach ($routes as [$method, $regex]) {
         continue;
     }
     $realm = str_starts_with($pattern, '/merchant') ? 'merchant' : (str_starts_with($pattern, '/admin') ? 'admin' : 'customer');
-    $path = $a . str_replace('{id}', '1', $pattern);
+    $path = $a . strtr($pattern, ['{id}' => '1', '{key}' => str_repeat('a', 32)]);
     foreach ([null, 'customer', 'merchant', 'admin'] as $as) {
         // auth/logout and me choose their realm with a parameter, customer by default.
         if ($as === $realm) {

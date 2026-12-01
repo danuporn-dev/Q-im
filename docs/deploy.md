@@ -9,8 +9,8 @@
 5. สร้าง DB user ที่มีสิทธิ์เฉพาะ database นี้ ห้ามใช้ `root`
 6. ตั้งค่า environment ตาม `.env.example` โดย `APP_ENV=production` ค่าอื่นที่ไม่ใช่ `development` ถือเป็น production เสมอ: ปิด mock login และ test hooks, cookie เป็น `Secure` (จึง login ผ่าน HTTP ธรรมดาไม่ได้)
 7. รูป (D41): `storage/uploads` ต้องอยู่นอก document root เสมอ, `memory_limit` อย่างน้อย 128M (รูป 24 ล้านพิกเซลใช้ราว 100 MB ตอนอ่าน) ถ้าโฮสต์ใช้ PHP-FPM แทน mod_php ค่าใน `public/.htaccess` ไม่มีผล ให้ตั้ง `upload_max_filesize = 3M` และ `post_max_size = 4M` ใน `.user.ini` หรือ php.ini และต้องเปิด extension `gd` (JPEG, PNG, WebP) กับ `fileinfo`
-8. ให้ PHP เขียนได้เฉพาะ `storage/logs`, `storage/sessions`, `storage/uploads`, `storage/keys` (หรือตั้ง `PICKUP_TOKEN_KEY` ยาว 32 ตัวขึ้นไป แล้วไม่ต้องให้เขียน `storage/keys`) ห้ามแชร์หรือ commit คีย์นี้; คีย์เปลี่ยน = QR รับอาหารที่แสดงอยู่ใช้ไม่ได้ ลูกค้าเปิดหน้าออเดอร์ใหม่จะได้ QR ใหม่
-   - ถ้าไม่ตั้ง `PICKUP_TOKEN_KEY` ระบบสร้าง `storage/keys/pickup.key` เองตอนออเดอร์แรกพร้อมรับ ถ้าสร้างหรือเขียนไม่ได้: ออเดอร์ยังเปลี่ยนเป็นพร้อมรับได้ ลูกค้าเห็นข้อความ "แสดง QR รับอาหารไม่ได้ในขณะนี้" ร้านส่งมอบด้วยเลขออเดอร์ หน้า admin › ระบบ ขึ้นคำเตือนสีแดง และ `storage/logs` มีบรรทัด `[pickup] Pickup QR codes are off: ...` บอกโฟลเดอร์และวิธีแก้
+8. ให้ PHP เขียนได้เฉพาะ `storage/logs`, `storage/sessions`, `storage/uploads`, `storage/keys` คีย์ใน `storage/keys` ใช้กับ API โทเคนรับอาหารเดิม หากตั้ง `PICKUP_TOKEN_KEY` ยาว 32 ตัวขึ้นไป PHP ไม่ต้องเขียนโฟลเดอร์นี้
+   - QR รับอาหารประจำร้านใช้รหัสที่เก็บในฐานข้อมูล รัน migration ก่อนใช้งาน แล้วให้ร้านดาวน์โหลด QR จากหน้าออเดอร์ผ่าน URL ที่ลูกค้าเข้าถึงได้
 9. PromptPay: ทดสอบ QR ด้วยแอปธนาคารจริงกับยอดเล็กก่อนเปิดให้ร้านใช้ ตรวจชื่อผู้รับและยอด ระบบไม่ตรวจว่าเงินเข้า ร้านต้องยืนยันเอง
 10. รัน `php scripts/migrate.php` **ห้าม**รัน `seed.php`, `seed-demo.php`, `demo-history.php`, `e2e.php` และ `tests/` บน production (ทั้งหมดปฏิเสธเองเมื่อไม่ใช่ development)
 11. สร้างข้อมูลเริ่มต้นเอง เพราะไม่มี seed: แถว `roles` 3 แถว (`customer`, `merchant`, `admin`) และ admin คนแรก
@@ -24,7 +24,7 @@
    INSERT INTO admin_accounts (user_id, login_name, password_hash) VALUES (@u, 'admin', '<hash>');
    ```
 
-12. ตั้ง LINE และ worker ตาม [line-setup.md](line-setup.md)
+12. ตั้ง worker `php scripts/notify.php --watch` สำหรับประมวลผลออเดอร์ออนไลน์ที่หมดเวลาชำระเงิน ส่วนการเข้าสู่ระบบลูกค้าในรุ่นปัจจุบันใช้บัญชีสาธิตในเครื่องพัฒนา
 13. ตั้ง log rotation ให้ `storage/logs` และกำหนดระยะเวลาเก็บข้อมูลส่วนบุคคล
 
 ## ฐานข้อมูล: MariaDB และ MySQL

@@ -13,8 +13,10 @@ $m = Fixture::login($base, 'merchant', $s['login']);
 T::group('T21 CSRF on every mutation route');
 [, $login] = Fixture::staff('admin', 'sec_' . Fixture::run());
 $admin = Fixture::login($base, 'admin', $login);
+$pickupCode = str_repeat('a', 32);
 $routes = [
     [$c, 'PUT', 'cart'], [$c, 'POST', 'orders'], [$c, 'POST', "orders/$o/cancel"], [$c, 'POST', 'auth/logout'],
+    [$c, 'POST', "pickup/$pickupCode/orders/$o"],
     [$m, 'PATCH', "merchant/shops/{$s['shop']}/settings"], [$m, 'POST', "merchant/shops/{$s['shop']}/menus"], [$m, 'PATCH', "merchant/menus/{$s['menu']}"],
     [$m, 'POST', "merchant/shops/{$s['shop']}/categories"], [$m, 'POST', "merchant/shops/{$s['shop']}/images"],
     [$m, 'POST', "merchant/orders/$o/accept"], [$m, 'POST', "merchant/orders/$o/payment"], [$m, 'POST', "merchant/orders/$o/complete"],
@@ -68,7 +70,7 @@ $cart = $c->put("$a/cart", ['shop_id' => $s['shop'], 'items' => [['menu_id' => $
 $r = $c->post("$a/orders", ['idempotency_key' => bin2hex(random_bytes(16)), 'quote' => $cart['body']['data']['quote']]);
 T::eq($xss, $r['body']['data']['items'][0]['note'] ?? null, 'stored as plain data');
 T::ok(str_contains($r['head'], 'application/json'), 'JSON content type');
-foreach (['core', 'customer', 'merchant', 'admin', 'liff'] as $file) {
+foreach (['core', 'customer', 'merchant', 'admin', 'info', 'qr'] as $file) {
     $js = file_get_contents(dirname(__DIR__) . "/public/assets/js/$file.js");
     T::ok(!preg_match('/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/', $js), "$file.js has no HTML sinks");
 }

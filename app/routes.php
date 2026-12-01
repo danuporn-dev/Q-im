@@ -55,6 +55,8 @@ return static function (Router $r): void {
     $r->add('POST', '/orders', [CustomerController::class, 'checkout']);
     $r->add('GET', '/orders', [CustomerController::class, 'orders']);
     $r->add('GET', '/orders/{id}', [CustomerController::class, 'order']);
+    $r->add('GET', '/pickup/{key}', [CustomerController::class, 'pickupOrders']);
+    $r->add('POST', '/pickup/{key}/orders/{id}', [CustomerController::class, 'pickup']);
     $r->add('POST', '/orders/{id}/cancel', [CustomerController::class, 'cancel']);
     $r->add('POST', '/orders/{id}/online-payment', [CustomerController::class, 'onlinePayment']);
     $r->add('POST', '/orders/{id}/online-payment/check', [CustomerController::class, 'checkPayment']);
@@ -74,6 +76,7 @@ return static function (Router $r): void {
 
     // Merchant: orders
     $r->add('GET', '/merchant/shops/{id}/orders', [MerchantController::class, 'orders']);
+    $r->add('GET', '/merchant/shops/{id}/pickup-code', [MerchantController::class, 'pickupCode']);
     $r->add('GET', '/merchant/orders/{id}', [MerchantController::class, 'order']);
     // Online payments to give back by hand in the Stripe Dashboard (D42)
     $r->add('GET', '/merchant/shops/{id}/refunds', [MerchantController::class, 'refunds']);

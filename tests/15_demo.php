@@ -12,7 +12,7 @@ $config = static fn (int $port, array $env): array => (new Client(Servers::start
 
 T::group('POLL_SECONDS');
 T::eq(null, $config(8263, ['POLL_SECONDS' => ' '])['poll_seconds'], 'unset keeps the built-in intervals');
-T::eq(2, $config(8264, ['POLL_SECONDS' => '2', 'RATE_LIMIT_MULTIPLIER' => '1000'])['poll_seconds'], '2 seconds');
+T::eq(2, $config(8264, ['POLL_SECONDS' => '2', 'RATE_LIMIT_MULTIPLIER' => '1000', 'LIFF_ID' => '1234567890-IgnoreMe'])['poll_seconds'], '2 seconds');
 foreach (['1', '0', '61', '2.5', 'fast'] as $i => $bad) {
     T::eq(null, $config(8265 + $i, ['POLL_SECONDS' => $bad])['poll_seconds'], "refused: $bad");
 }
@@ -149,16 +149,24 @@ $m = Fixture::login($base, 'merchant', $s['login']);
 $b = new Browser($binary, 9378);
 try {
     $b->size(390, 844);
+    $b->open('http://127.0.0.1:8270/customer/#/orders');
+    T::ok($b->sees('การเข้าสู่ระบบสำหรับลูกค้ายังไม่เปิดใช้งาน') && $b->sees('ดูร้านและเมนู'), 'signed-out production customers can return to browsing');
     $b->open("$fast/customer/");
     $b->click('ต้นกล้า');
-    T::ok($b->until("document.querySelector('.demobar').innerText.includes('ต้นกล้า')"), 'one tap on the home page signs in, banner shown');
+    T::ok($b->until("document.querySelector('[data-bell]')") && !$b->sees('โหมดสาธิต', .3), 'one tap signs in without a demo banner');
+    T::ok($b->js("!performance.getEntriesByType('resource').some(e=>/liff\\.js|line-scdn\\.net|\\/auth\\/line/.test(e.name))"), 'configured LIFF is ignored in the UI');
     $b->open('http://127.0.0.1:8270/customer/');
     T::ok($b->sees('เดินไปรับเมื่ออาหารเสร็จ') && !$b->sees('สาธิต', 1), 'production page has no banner and no demo button');
-    $b->open('http://127.0.0.1:8270/customer/#/messages');
-    T::ok($b->sees('เดินไปรับเมื่ออาหารเสร็จ') && !$b->sees('จำลอง', 1), 'production page has no simulated chat');
     $b->open("$fast/customer/#/messages");
-    T::ok($b->sees('ไม่ได้ส่งผ่าน LINE จริง') && $b->sees('อาหารพร้อมรับแล้ว') && $b->sees('ยังไม่ได้ส่ง'), 'chat is labelled as a simulation');
-    $b->sees('หน้าหลัก');
+    T::ok($b->sees('เดินไปรับเมื่ออาหารเสร็จ') && !$b->sees('จำลองข้อความ', .3), 'old chat link opens the home page');
+    foreach (['profile' => 'ความเป็นส่วนตัว', 'privacy' => 'ข้อมูลที่ระบบเก็บ', 'faq' => 'ดูการแจ้งเตือนที่ไหน'] as $page => $text) {
+        $b->open("$fast/customer/#/$page");
+        T::ok($b->sees($text) && !$b->sees('LINE', .3) && !$b->sees('LIFF', .3), "$page contains no integration copy");
+    }
+    $b->open("$fast/customer/#/profile");
+    T::ok($b->until("document.querySelector('.profilehead h2')?.textContent === 'ต้นกล้า'"), 'profile identifies the signed-in demo customer');
+    $b->open("$fast/customer/#/notifications");
+    T::ok($b->sees('การแจ้งเตือน') && $b->sees('อาหารพร้อมรับแล้ว'), 'website notifications stay available');
     $b->js("fetch('/api/v1/auth/dev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({customer:'TEST_POLL'})}).then(r=>r.ok)");
     $c = new Client($base);
     $c->csrf = $c->post("$a/auth/dev", ['customer' => 'TEST_POLL'])['body']['data']['csrf'];

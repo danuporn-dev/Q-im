@@ -293,15 +293,15 @@ try {
     $b->until("document.querySelector('input[value=PROMPTPAY]')");
     $b->js("document.querySelector('input[value=PROMPTPAY]').click()");
     $b->click('ยืนยันออเดอร์');
-    T::ok($b->sees('QR รับอาหารจะแสดงเมื่ออาหารพร้อม') && $b->sees('เลือกจ่ายด้วย PromptPay'), 'chosen in the cart; no QR while waiting');
+    T::ok($b->sees('เมื่ออาหารพร้อม ให้สแกน QR ที่จุดรับอาหาร') && $b->sees('เลือกจ่ายด้วย PromptPay'), 'chosen in the cart; no QR while waiting');
     T::eq(0, $b->js("document.querySelectorAll('.qr').length"), 'no QR at all');
     $bo = (int) Database::value('SELECT MAX(id) FROM orders WHERE shop_id = ?', [$p['shop']]);
     foreach (['accept', 'ready'] as $x) {
         $mp->post("$a/merchant/orders/$bo/$x");
     }
-    T::ok($b->sees('รอร้านตรวจสอบยอด', 20) && $b->until("[...document.querySelectorAll('.qr img')].filter(i=>i.naturalWidth>0).length===2") && $b->overflow() === 0, 'both QR codes when ready');
+    T::ok($b->sees('รอร้านตรวจสอบยอด', 20) && $b->until("document.querySelector('.qr img')?.naturalWidth > 0") && $b->overflow() === 0, 'payment QR and shop scanner when ready');
     $mine = $view($demo, $bo);
-    T::eq([$mine['pickup']['qr'], $mine['promptpay']['payload']], $b->js($decode), 'jsQR reads back exactly the token and the PromptPay payload');
+    T::eq([$mine['promptpay']['payload']], $b->js($decode), 'the only QR on the customer page is for payment');
 
     $b->size(1280);
     $b->open("$base/merchant/");
@@ -310,14 +310,30 @@ try {
     $b->click('เข้าสู่ระบบ');
     T::ok($b->sees('ลูกค้าเลือก PromptPay'), 'the card shows the choice');
     $dialog = "document.querySelector('dialog')||document.createElement('i')";
-    $b->click('ส่งมอบ');
-    $b->fill('dialog input[name=pickup_qr]', $mine['pickup']['qr']);
-    $b->click('ตรวจ', $dialog);
+    $b->click('QR รับอาหารของร้าน');
+    T::ok($b->until("document.querySelector('dialog img')?.naturalWidth > 0") && $b->sees('ดาวน์โหลด QR'), 'merchant can display and download the QR');
+    $image = json_encode($b->js("document.querySelector('dialog img').src.split(',')[1]"), JSON_THROW_ON_ERROR);
+    $code = $mp->get("$a/merchant/shops/{$p['shop']}/pickup-code")['body']['data']['code'];
+    T::eq(["$base/customer/#/pickup/$code"], $b->js($decode), 'the printed QR opens the pickup page for this shop');
+    $b->js("document.querySelector('dialog').close()");
+    $b->open("$base/customer/#/pickup/$code");
+    T::ok($b->sees('กรุณาชำระเงินและรอร้านยืนยันยอด') && !$b->sees('ยืนยันว่าได้รับอาหารแล้ว', .5), 'direct scan of an unpaid order waits for merchant confirmation');
+    $b->open("$base/merchant/");
+    $b->click('ยืนยันรับเงิน');
     T::ok($b->sees('สลิปของลูกค้าไม่ใช่หลักฐาน') && $b->until("document.querySelector('dialog input[name=method][value=PROMPTPAY]').checked"), 'warning, and the choice is preselected');
     T::eq(['READY', 'UNPAID'], $state($bo), 'nothing recorded before the tap');
     $b->click('ได้รับเงินแล้ว', $dialog);
-    T::ok($b->sees('ส่งมอบเรียบร้อย'), 'confirmed');
-    T::eq(['COMPLETED', 'PAID', 'PROMPTPAY'], [...$state($bo), Database::value('SELECT method FROM payments WHERE order_id = ?', [$bo])], 'received by PromptPay');
+    T::ok($b->sees('รอลูกค้าสแกน QR รับอาหารของร้าน'), 'paid and waiting for pickup');
+    T::eq(['READY', 'PAID', 'PROMPTPAY'], [...$state($bo), Database::value('SELECT method FROM payments WHERE order_id = ?', [$bo])], 'payment confirmed without completing the order');
+    $b->size(390, 844);
+    $b->open("$base/customer/#/order/$bo");
+    $b->click('สแกน QR รับอาหารของร้าน');
+    $b->js("{const input=document.querySelector('dialog input[type=file]');const files=new DataTransfer();files.items.add(new File([Uint8Array.from(atob($image), c=>c.charCodeAt(0))],'pickup.gif',{type:'image/gif'}));input.files=files.files;input.dispatchEvent(new Event('change'));}");
+    $b->click('ยืนยันว่าได้รับอาหารแล้ว');
+    T::ok($b->sees('รับอาหารเรียบร้อย') && $b->overflow() === 0, 'customer scans the shop QR and completes the order');
+    T::eq(['COMPLETED', 'PAID'], $state($bo), 'customer confirmation records pickup');
+    $b->open("$base/merchant/");
+    $b->size(1280);
     $b->js("location.hash='#/settings'");
     T::ok($b->sees('รับเงินด้วย PromptPay') && $b->until("document.querySelector('input[name=promptpay_phone]').value==='0812345678'"), 'settings form');
     T::eq([], $b->errors, 'no script errors or CSP violations');

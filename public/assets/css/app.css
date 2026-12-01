@@ -165,8 +165,6 @@ ul.lines li { display: flex; gap: 8px; align-items: flex-start; }
 .hero.tile { font-size: var(--t4); }
 
 /* ---- Customer (layout D46, craft pass D47) ---------------------------------------------------------------- */
-.demobar { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 0 12px; min-height: 44px; padding: 0 16px; background: var(--warn-bg); color: var(--warn); border-bottom: 2px dashed #d18a00; }
-.demobar a { color: inherit; min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; }
 .shell { max-width: 45rem; margin: 0 auto; padding: 0 16px 96px; }
 .has-cart .shell { padding-bottom: 184px; }
 /* Customer pages have no boxes around sections: a hairline and space separate them */
@@ -380,11 +378,6 @@ video.scan { display: block; width: 100%; max-height: 50dvh; aspect-ratio: 4 / 3
 .rowlink.danger::after { display: none; }
 .howto { margin: 0 0 8px; padding-left: 20px; }
 .howto li { margin-bottom: 4px; }
-
-.chat { display: grid; gap: 12px; justify-items: start; margin-top: 12px; }
-.bubble { max-width: 85%; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-sm) var(--radius) var(--radius); padding: 12px 16px; }
-.bubble p { white-space: pre-line; }
-.bubble a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 
 .side .bellbox { display: grid; gap: 4px; margin-bottom: 8px; }
 

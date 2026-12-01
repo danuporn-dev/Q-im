@@ -78,3 +78,37 @@ T::eq(['COMPLETED', 'PAID', $s['user'], 1, 1, 0], [
     (int) Database::value("SELECT COUNT(*) FROM audit_logs WHERE action = 'pickup.override' AND entity_id = ?", [$o3]),
 ], 'completed, paid once by the shop, not an override');
 T::eq(['PENDING', 'ACCEPTED', 'PREPARING', 'READY', 'COMPLETED'], array_column($c3->get("$a/orders/$o3")['body']['data']['timeline'], 'status'), 'every state is still logged');
+
+T::group('Shop pickup QR: stable per shop, scoped to the customer, and paid before pickup');
+$keyPath = "$a/merchant/shops/{$s['shop']}/pickup-code";
+T::status(404, $m2->get($keyPath), 'another merchant cannot get the shop code');
+$codes = parallel(array_map(static fn ($p) => [$m, 'GET', $keyPath, null, $p], $ports));
+$key = $codes[0]['body']['data']['code'];
+$otherKey = $m2->get("$a/merchant/shops/{$s2['shop']}/pickup-code")['body']['data']['code'];
+T::ok(preg_match('/^[0-9a-f]{32}$/D', $key) === 1 && $key !== $otherKey, 'each shop has its own code');
+T::eq([$key, $key], [$codes[1]['body']['data']['code'], $m->get($keyPath)['body']['data']['code']], 'concurrent and repeated requests give the same code');
+
+[$buyer, $first] = Fixture::order($base, 'shop_pickup_buyer', $s);
+[, $second] = Fixture::order($base, 'shop_pickup_buyer', $s);
+[$otherBuyer, $otherOrder] = Fixture::order($base, 'shop_pickup_other', $s);
+foreach ([$first, $second] as $ready) {
+    $m->post("$a/merchant/orders/$ready/accept");
+    $m->post("$a/merchant/orders/$ready/ready");
+}
+$pickup = "$a/pickup/$key";
+$confirm = "$pickup/orders/$first";
+T::status(401, (new Client($base))->get($pickup), 'pickup page requires customer login');
+T::status(404, $buyer->get("$a/pickup/" . str_repeat('0', 32)), 'unknown code');
+T::eq([$second, $first], array_column($buyer->get($pickup)['body']['data']['orders'], 'id'), 'only ready orders owned by the customer');
+T::eq([], $otherBuyer->get($pickup)['body']['data']['orders'], 'pending orders and orders of another customer are hidden');
+T::eq([], $buyer->get("$a/pickup/$otherKey")['body']['data']['orders'], 'orders from other shops are hidden');
+T::status(404, $otherBuyer->post($confirm), 'another customer cannot confirm');
+T::status(404, $buyer->post("$a/pickup/$otherKey/orders/$first"), 'a different shop QR cannot confirm');
+T::status(409, $otherBuyer->post("$pickup/orders/$otherOrder"), 'food not ready', 'INVALID_STATE');
+T::status(409, $buyer->post($confirm, ['payment_received' => true]), 'customer cannot mark payment received', 'PAYMENT_REQUIRED');
+T::status(200, $m->post("$a/merchant/orders/$first/payment"), 'shop records payment');
+T::eq('READY', Database::value('SELECT status FROM orders WHERE id = ?', [$first]), 'payment alone leaves the order ready');
+T::eq([200, 200], array_column(parallel(array_map(static fn ($p) => [$buyer, 'POST', $confirm, [], $p], $ports)), 'status'), 'repeated customer confirmation is safe');
+T::eq('COMPLETED', $buyer->get("$a/orders/$first")['body']['data']['status'], 'customer and shop now see the completed order');
+T::eq([$second], array_column($buyer->get($pickup)['body']['data']['orders'], 'id'), 'the same QR still works for the other order');
+T::eq(1, (int) Database::value("SELECT COUNT(*) FROM audit_logs WHERE action = 'pickup.customer_confirm' AND entity_id = ?", [$first]), 'pickup recorded once');

@@ -81,7 +81,6 @@ async function orderDetail(id) {
     h('p', {}, badge(o.status), ' ', o.payment_status === 'PAID' ? 'ชำระแล้ว' : 'ยังไม่ชำระ', ` (${METHOD[o.payment_method]}) · `, o.shop.name),
     h('ul', {}, o.items.map((i) => h('li', {}, `${i.quantity} × ${i.name} ${i.options.map((x) => x.name).join(', ')}`, i.note ? ` (${i.note})` : '', ' ', baht(i.line_total)))),
     h('h3', {}, 'ประวัติสถานะ'), h('ul', {}, o.logs.map((l) => h('li', {}, `${dateTime(l.created_at)} ${STATUS[l.to_status][0]} โดย ${l.actor || 'ระบบ'}`, l.reason ? ` — ${l.reason}` : ''))),
-    h('h3', {}, 'การแจ้งเตือน'), o.notifications.length ? h('ul', {}, o.notifications.map((n) => h('li', {}, `${n.event_type}: ${n.status} (${n.attempts} ครั้ง) ${n.last_error || ''}`))) : h('p.muted', {}, 'ไม่มี'),
   ]);
 }
 
@@ -143,7 +142,7 @@ function users(main) {
     const pass = password();
     if (await form(u.display_name, [h('fieldset', {}, h('legend', {}, 'สิทธิ์'), boxes.map(([k, box]) => h('label.check', {}, box, ROLES[k]))), h('label.check', {}, active, 'เปิดใช้งานบัญชี'), u.login_name ? field('ตั้งรหัสผ่านใหม่', pass, 'เว้นว่างถ้าไม่เปลี่ยน ผู้ใช้จะถูกออกจากระบบ') : null], () => patch(`/admin/users/${u.id}`, { roles: boxes.filter(([, b]) => b.checked).map(([k]) => k), active: active.checked, ...(pass.value ? { password: pass.value } : {}) }))) await reload();
   };
-  return listing(main, 'ผู้ใช้และสิทธิ์', '/admin/users', [role], (data, reload) => table(['ชื่อ', 'ชื่อผู้ใช้', 'สิทธิ์', 'LINE', 'สถานะ', 'สร้างเมื่อ', ''], data.map((u) => h('tr', {}, h('td', {}, u.display_name), h('td', {}, u.login_name || '–'), h('td', {}, u.roles.map((r) => ROLES[r]).join(', ')), h('td', {}, u.has_line ? 'เชื่อมแล้ว' : '–'), h('td', {}, onOff(u.active)), h('td', {}, dateTime(u.created_at)), h('td', {}, ghost('แก้ไข', () => edit(u, reload)))))),
+  return listing(main, 'ผู้ใช้และสิทธิ์', '/admin/users', [role], (data, reload) => table(['ชื่อ', 'ชื่อผู้ใช้', 'สิทธิ์', 'สถานะ', 'สร้างเมื่อ', ''], data.map((u) => h('tr', {}, h('td', {}, u.display_name), h('td', {}, u.login_name || '–'), h('td', {}, u.roles.map((r) => ROLES[r]).join(', ')), h('td', {}, onOff(u.active)), h('td', {}, dateTime(u.created_at)), h('td', {}, ghost('แก้ไข', () => edit(u, reload)))))),
     [(reload) => h('button.btn', { type: 'button', onclick: () => create(reload) }, 'เพิ่มบัญชี')]);
 }
 
@@ -163,14 +162,20 @@ const reviews = (main) => listing(main, 'รีวิว', '/admin/reviews', [],
   if (await form(r.hidden ? 'เลิกซ่อนรีวิว' : 'ซ่อนรีวิว', [field('เหตุผล (บันทึกในประวัติ)', why)], () => patch(`/admin/reviews/${r.id}`, { hidden: !r.hidden, reason: why.value }))) await reload();
 }, r.hidden ? '' : '.danger'))))));
 
-const AUDIT = { 'review.hide': 'ซ่อนรีวิว', 'review.unhide': 'เลิกซ่อนรีวิว', 'pickup.qr_wrong': 'สแกน QR ผิด', 'pickup.override': 'ส่งมอบไม่สแกน QR', 'order.no_show': 'ลูกค้าไม่มารับ', 'payment.confirm': 'ยืนยันชำระเงิน', 'auth.login': 'เข้าสู่ระบบ' };
+const AUDIT = { 'review.hide': 'ซ่อนรีวิว', 'review.unhide': 'เลิกซ่อนรีวิว', 'pickup.qr_wrong': 'สแกน QR ผิด', 'pickup.override': 'ส่งมอบไม่สแกน QR', 'pickup.customer_confirm': 'ลูกค้ายืนยันรับอาหาร', 'order.no_show': 'ลูกค้าไม่มารับ', 'payment.confirm': 'ยืนยันชำระเงิน', 'auth.login': 'เข้าสู่ระบบ' };
 const audit = (main) => listing(main, 'บันทึกการใช้งาน', '/admin/audit-logs', [h('select', { name: 'action', 'aria-label': 'ประเภท' }, h('option', { value: '' }, 'ทุกประเภท'), Object.entries(AUDIT).map(([k, v]) => h('option', { value: k }, v)))], (data) => table(['เวลา', 'ผู้ทำ', 'การกระทำ', 'ข้อมูล', 'รายละเอียด'], data.map((l) => h('tr', {}, h('td', {}, dateTime(l.created_at)), h('td', {}, l.actor || 'ระบบ'), h('td', {}, AUDIT[l.action] || l.action), h('td', {}, `${l.entity_type} ${l.entity_id ?? ''}`), h('td', {}, l.safe_metadata || '')))));
 
 async function settings(main) {
   const s = await get('/admin/settings');
   const line = (label, value) => h('div.row.between', {}, h('span', {}, label), value);
-  main.replaceChildren(h('h1', {}, 'ระบบ'), s.pickup_key === 'unavailable' ? h('p.notice.bad', { role: 'alert' }, 'QR รับอาหารใช้ไม่ได้: PHP เขียนโฟลเดอร์ storage/keys ไม่ได้ ให้แก้สิทธิ์โฟลเดอร์ หรือตั้ง PICKUP_TOKEN_KEY ใน .env (รายละเอียดใน storage/logs) ระหว่างนี้ร้านส่งมอบด้วยเลขออเดอร์ได้') : '', h('section.card.stack', { style: 'max-width:560px' }, line('สภาพแวดล้อม', s.environment), line('คีย์ QR รับอาหาร', { env: 'จาก .env', file: 'ไฟล์ใน storage/keys', unavailable: 'ใช้ไม่ได้' }[s.pickup_key]), line('เขตเวลา', s.timezone), line('LINE Login / LIFF', onOff(s.line_login, 'ตั้งค่าแล้ว', 'ยังไม่ตั้งค่า')), line('LINE Messaging', onOff(s.line_messaging, 'ตั้งค่าแล้ว', 'ยังไม่ตั้งค่า')), line('LINE Webhook', onOff(s.line_webhook, 'ตั้งค่าแล้ว', 'ยังไม่ตั้งค่า')),
-    h('h2', {}, 'การแจ้งเตือน'), ['PENDING', 'SENDING', 'SENT', 'FAILED'].map((k) => line(k, s.notifications[k] || 0)), h('p.muted', {}, 'ค่าระบบแก้ที่ไฟล์ .env บนเซิร์ฟเวอร์')));
+  main.replaceChildren(
+    h('h1', {}, 'ระบบ'),
+    s.pickup_key === 'unavailable' ? h('p.notice.bad', { role: 'alert' }, 'โทเคนรับอาหารแบบเดิมใช้ไม่ได้ ให้ตรวจสิทธิ์โฟลเดอร์ storage/keys หรือตั้ง PICKUP_TOKEN_KEY ใน .env ดูรายละเอียดใน storage/logs') : '',
+    h('section.card.stack', { style: 'max-width:560px' },
+      line('สภาพแวดล้อม', s.environment),
+      line('คีย์โทเคนรับอาหารแบบเดิม', { env: 'จาก .env', file: 'ไฟล์ใน storage/keys', unavailable: 'ใช้ไม่ได้' }[s.pickup_key]),
+      line('เขตเวลา', s.timezone),
+      h('p.muted', {}, 'ค่าระบบแก้ที่ไฟล์ .env บนเซิร์ฟเวอร์')));
 }
 
 /** Refunds due in every shop, and online payments that did not match their order (audited as payment.gateway_mismatch). */

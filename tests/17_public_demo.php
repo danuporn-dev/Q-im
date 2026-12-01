@@ -118,7 +118,9 @@ if ($binary === null) {
         T::ok($b->sees('รหัสเข้าชมการสาธิตไม่ถูกต้อง'), 'page: wrong code is explained');
         $b->fill('input[name=access_code]', $code);
         $b->click('มินท์');
-        T::ok($b->until("document.querySelector('.demobar').innerText.includes('มินท์')"), 'page: code, then one tap');
+        T::ok($b->until("document.querySelector('[data-bell]')"), 'page: code, then one tap signs in');
+        $b->open("$gate/customer/#/profile");
+        T::ok($b->until("document.querySelector('.profilehead h2')?.textContent === 'มินท์'"), 'profile shows the customer who signed in');
         T::eq([], $b->errors, 'page: no script errors');
     } finally {
         $b->close();

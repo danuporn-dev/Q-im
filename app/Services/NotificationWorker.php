@@ -100,7 +100,7 @@ final class NotificationWorker
         $reason = $n['reason'] ? "\nเหตุผล: " . $n['reason'] : '';
         $text = match ($n['event_type']) {
             'ORDER_ACCEPTED' => "{$n['shop_name']} รับออเดอร์แล้ว\nคิวของคุณ $queue",
-            'ORDER_READY' => "อาหารพร้อมรับแล้ว $queue\nเดินไปรับได้ที่ {$n['shop_name']}",
+            'ORDER_READY' => "อาหารพร้อมรับแล้ว $queue\nไปรับที่ {$n['shop_name']} และสแกน QR ที่จุดรับอาหารเพื่อยืนยัน",
             'ORDER_REJECTED' => "{$n['shop_name']} ไม่สามารถรับออเดอร์ได้$reason",
             default => "{$n['shop_name']} ยกเลิกออเดอร์ของคุณ$reason",
         };

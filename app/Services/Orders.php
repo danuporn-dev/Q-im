@@ -171,6 +171,15 @@ final class Orders
         return $order;
     }
 
+    public static function readyForPickup(int $userId, int $shopId, int $limit, int $offset): array
+    {
+        [$rows, $total] = self::page(
+            "o.user_id = ? AND o.shop_id = ? AND o.status = 'READY'",
+            [$userId, $shopId], 'o.ready_at DESC, o.id DESC', $limit, $offset
+        );
+        return [array_map([self::class, 'forCustomer'], $rows), $total];
+    }
+
     /** An allow-list, so that a field added for shops or admins never reaches customers by accident. */
     private static function forCustomer(array $order): array
     {

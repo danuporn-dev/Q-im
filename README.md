@@ -2,9 +2,9 @@
 
 Smart Food Court Platform: สั่งอาหารล่วงหน้า คิวอัตโนมัติ รับเอง
 
-**สถานะ:** MVP ครบ Phase 0–9 ในเครื่องพัฒนา ยังไม่ทดสอบกับ LINE จริงและยังไม่ deploy
+**สถานะ:** MVP ครบ Phase 0–9 สำหรับใช้งานในเครื่องพัฒนา
 
-เอกสาร: [CLAUDE.md](CLAUDE.md) · [ERD](docs/erd.md) · [decisions](docs/decisions.md) · [progress](docs/PROGRESS.md) · [LINE setup](docs/line-setup.md) · [deploy](docs/deploy.md)
+เอกสาร: [CLAUDE.md](CLAUDE.md) · [spec](docs/spec/) · [ERD](docs/erd.md) · [decisions](docs/decisions.md) · [progress](docs/PROGRESS.md) · [LINE setup](docs/line-setup.md) · [deploy](docs/deploy.md)
 
 ## ติดตั้งบน XAMPP / Windows
 
@@ -32,11 +32,13 @@ Smart Food Court Platform: สั่งอาหารล่วงหน้า �
 
 | หน้า | URL (built-in server) | เข้าใช้ |
 |---|---|---|
-| ลูกค้า | `http://localhost:8000/customer/` | ปุ่ม Demo (เฉพาะ development) หรือ LINE |
+| ลูกค้า | `http://localhost:8000/customer/` | เลือกบัญชีสาธิตในโหมด development |
 | ร้าน | `http://localhost:8000/merchant/` | `demo_merchant_1`, `demo_merchant_2` |
 | ผู้ดูแล | `http://localhost:8000/admin/` | `demo_admin` |
 
 รหัสผ่าน demo คือ `SEED_DEMO_PASSWORD` ใน `.env` ร้าน demo เปิดจันทร์–ศุกร์ 07:00–17:00
+
+ที่หน้าออเดอร์ของร้าน กด **QR รับอาหารของร้าน** เพื่อเปิดหรือดาวน์โหลด QR ประจำจุดรับอาหาร ลูกค้าสแกนแล้วเลือกออเดอร์พร้อมรับของตัวเองและกดยืนยันเมื่อได้รับอาหาร ถ้าชำระที่ร้าน ให้ร้านกด **ยืนยันรับเงิน** ก่อน
 
 ## ทดสอบ
 
@@ -56,7 +58,7 @@ C:\xampp\php\php.exe scripts\e2e.php     # หนึ่งออเดอร์�
 
 ภาพหน้าจอเทียบ Figma: `C:\xampp\php\php.exe scripts\ui-screenshots.php` (ใช้ `qim_test`) ดู [docs/ui-compare](docs/ui-compare/README.md)
 
-แจ้งเตือน LINE: `php scripts/notify.php [--watch]`
+ประมวลผลออเดอร์และการแจ้งเตือนเบื้องหลัง: `php scripts/notify.php [--watch]`
 
 ## Document root ต้องเป็น `public/`
 

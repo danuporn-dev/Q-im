@@ -11,6 +11,7 @@ use App\Services\OnlinePayments;
 use App\Services\Reviews;
 use App\Services\OrderFlow;
 use App\Services\Orders;
+use App\Services\ShopPickup;
 use App\Support\HttpError;
 use App\Support\RateLimiter;
 use App\Support\Request;
@@ -94,6 +95,24 @@ final class CustomerController
     public static function order(Request $q, int $id): array
     {
         return [Orders::customerOrder(Auth::user($q, 'customer')['id'], $id), 200];
+    }
+
+    public static function pickupOrders(Request $q, string $key): array
+    {
+        $user = Auth::user($q, 'customer');
+        $shop = ShopPickup::shop($key);
+        [$page, $per, $offset] = $q->page(20);
+        [$orders, $total] = Orders::readyForPickup($user['id'], (int) $shop['id'], $per, $offset);
+        return [['shop' => $shop, 'orders' => $orders], 200, ['page' => $page, 'per_page' => $per, 'total' => $total]];
+    }
+
+    public static function pickup(Request $q, string $key, int $id): array
+    {
+        $user = Auth::user($q, 'customer');
+        RateLimiter::hit('shop-pickup', (string) $user['id'], 30, 60);
+        $shop = ShopPickup::shop($key);
+        OrderFlow::completeByCustomer($user['id'], (int) $shop['id'], $id);
+        return [Orders::customerOrder($user['id'], $id), 200];
     }
 
     public static function favorites(Request $q): array

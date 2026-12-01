@@ -546,8 +546,8 @@ function paymentChoice() {
     if (!enough && payWith === 'STRIPE_PROMPTPAY') payWith = 'PAY_AT_STORE';
     if (payWith === 'PROMPTPAY') payWith = 'PAY_AT_STORE';
     const tile = (value, label, hint, disabled) => h('label.method', {}, h('input', { type: 'radio', name: 'payment_method', value, disabled, checked: payWith === value, onchange: () => { payWith = value; } }), h('span', {}, h('b', {}, label), h('span.muted', {}, hint)));
-    return h('fieldset.methods', {}, h('legend', {}, 'วิธีชำระ'), tile('PAY_AT_STORE', 'ชำระที่ร้านตอนรับ', 'จ่ายเงินสดกับร้าน'),
-      tile('STRIPE_PROMPTPAY', 'จ่ายออนไลน์ (PromptPay)', enough ? 'สแกนจ่ายทันทีหลังยืนยัน ออเดอร์ส่งถึงร้านเมื่อจ่ายสำเร็จ' : `จ่ายออนไลน์ได้ตั้งแต่ ${baht(ONLINE_MIN)}`, !enough));
+    return h('fieldset.methods', {}, h('legend', {}, 'วิธีชำระ'), h('div.methodlist', {}, tile('PAY_AT_STORE', 'ชำระที่ร้านตอนรับ', 'จ่ายเงินสดกับร้าน'),
+      tile('STRIPE_PROMPTPAY', 'จ่ายออนไลน์ (PromptPay)', enough ? 'สแกนจ่ายทันทีหลังยืนยัน ออเดอร์ส่งถึงร้านเมื่อจ่ายสำเร็จ' : `จ่ายออนไลน์ได้ตั้งแต่ ${baht(ONLINE_MIN)}`, !enough)));
   }
   if (!cart.shop.promptpay) {
     payWith = 'PAY_AT_STORE';
@@ -555,7 +555,7 @@ function paymentChoice() {
   }
   // Tiles as in the Figma payment screen; each is a real radio button with its own text.
   const option = (value, label, hint) => h('label.method', {}, h('input', { type: 'radio', name: 'payment_method', value, checked: payWith === value, onchange: () => { payWith = value; } }), h('span', {}, h('b', {}, label), h('span.muted', {}, hint)));
-  return h('fieldset.methods', {}, h('legend', {}, 'วิธีชำระ'), option('PAY_AT_STORE', 'ชำระที่ร้านตอนรับ', 'จ่ายเงินสดกับร้าน'), option('PROMPTPAY', 'PromptPay', 'QR จะแสดงเมื่ออาหารพร้อม ร้านตรวจยอดแล้วยืนยันเอง'));
+  return h('fieldset.methods', {}, h('legend', {}, 'วิธีชำระ'), h('div.methodlist', {}, option('PAY_AT_STORE', 'ชำระที่ร้านตอนรับ', 'จ่ายเงินสดกับร้าน'), option('PROMPTPAY', 'PromptPay', 'QR จะแสดงเมื่ออาหารพร้อม ร้านตรวจยอดแล้วยืนยันเอง')));
 }
 
 const checkout = (button, redraw) => busy(button, async () => {

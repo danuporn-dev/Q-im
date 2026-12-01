@@ -356,7 +356,10 @@ button.item:hover:not(:disabled), a.item:hover { border-color: var(--brand); }
 .cartline .row.between > h3 { flex: 1; min-width: 0; }
 .addmore { margin-top: 4px; padding-left: 0; }
 /* The cart fills the screen so that its button ends up low even with a single line */
-.cartpage { display: flex; flex-direction: column; min-height: calc(100dvh - 96px - var(--safe-b)); }
+/* At the end of the scroll the page keeps free what lies over it: the tab bar with its raised button and the safe
+   area (the variables of the bars); the buy bar takes its own height in the page */
+.shell:has(> .cartpage) { padding-bottom: calc(var(--dock) + var(--safe-b)); }
+.cartpage { display: flex; flex-direction: column; min-height: calc(100dvh - var(--dock) - var(--safe-b)); }
 .cartmain > h2.section { margin-top: 8px; }
 .cartside { display: contents; }
 .cartside > .buybar { margin-top: auto; }
@@ -379,8 +382,14 @@ button.item:hover:not(:disabled), a.item:hover { border-color: var(--brand); }
 .checkout .muted { color: var(--muted-on-tint); }
 .checkout .method .muted { color: var(--muted); }
 .checkout .total { border-top: 0; padding-top: 0; margin-top: 0; }
-.methods { border: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 8px; margin: 0; }
-.methods legend { font-size: var(--t1); font-weight: 500; color: var(--muted-on-tint); margin-bottom: 8px; padding: 0; }
+/* A label of the summary is never narrower than its words. The body breaks words anywhere, so a squeezed box
+   would set one Thai letter per line; Safari squeezes the legend of a fieldset that is a grid, hence the inner list. */
+.checkout .row.between { flex-wrap: nowrap; align-items: baseline; }
+.checkout .row.between > :first-child, .checkout .total > :first-child { flex: none; white-space: nowrap; }
+.checkout .row.between > :last-child { min-width: 0; text-align: right; }
+.methods { border: 0; padding: 0; margin: 0; min-width: 0; }
+.methods legend { font-size: var(--t1); font-weight: 500; color: var(--muted-on-tint); margin-bottom: 8px; padding: 0; white-space: nowrap; }
+.methodlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .method { display: flex; gap: 8px; align-items: flex-start; min-height: 72px; padding: 12px; border: 2px solid transparent; border-radius: var(--r-sm); background: var(--white); cursor: pointer; }
 .method span { display: grid; }
 .method:has(input:checked) { border-color: var(--brand); }

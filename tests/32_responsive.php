@@ -116,8 +116,93 @@ $clear = <<<'JS'
 })()
 JS;
 
+/**
+ * Cart labels (D50). A label takes at most two lines; a label of the summary stays on one line even when its box is
+ * squeezed to its min-content width, which is what Safari does to the legend of a fieldset laid out as a grid and what
+ * a long neighbour does in a flex row.
+ */
+$labels = <<<'JS'
+(() => {
+  const lines = (e) => {
+    const box = e.getBoundingClientRect();
+    const tops = [];
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      if (!walk.currentNode.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walk.currentNode);
+      // Lines that a line clamp hides do not count.
+      for (const r of range.getClientRects()) if (r.width && r.top + r.height / 2 < box.bottom) tops.push(r.top + r.height / 2);
+    }
+    let count = 0;
+    let last = -99;
+    for (const t of tops.sort((a, b) => a - b)) if (t - last > 10) { count++; last = t; }
+    return count;
+  };
+  const bad = [];
+  const say = (e, why) => { const s = getComputedStyle(e); bad.push(`"${e.innerText.trim().slice(0, 24)}" ${why}: ${Math.round(e.getBoundingClientRect().width)}px, white-space ${s.whiteSpace}, flex-shrink ${s.flexShrink}`); };
+  const all = [...document.querySelectorAll('.cartpage .topbar h1, .cartpage h2, .cartpage h3, .cartpage .addmore, .cartpage .remove, .checkout legend, .checkout .row.between > *, .checkout .total > *, .method b, .buybar .btn')];
+  for (const e of all) if (lines(e) > 2) say(e, `has ${lines(e)} lines`);
+  for (const e of document.querySelectorAll('.checkout legend, .checkout .row.between > :first-child, .checkout .total > :first-child')) {
+    const before = e.style.width;
+    e.style.width = 'min-content';
+    if (lines(e) !== 1) say(e, `breaks into ${lines(e)} lines when squeezed`);
+    e.style.width = before;
+  }
+  if (document.documentElement.scrollWidth > document.documentElement.clientWidth) bad.push('page scrolls sideways');
+  return JSON.stringify([all.length >= 8 ? null : `only ${all.length} labels found`, ...bad].filter(Boolean));
+})()
+JS;
+/** Scrolled to the end: every payment choice is whole, inside its box and clickable, and it and every note are above the button. */
+$bottom = <<<'JS'
+(() => {
+  scrollTo(0, document.documentElement.scrollHeight);
+  const button = document.querySelector('.buybar .btn').getBoundingClientRect();
+  const box = document.querySelector('.checkout').getBoundingClientRect();
+  const bad = [];
+  const choices = [...document.querySelectorAll('.method')];
+  choices.forEach((e, i) => {
+    const r = e.getBoundingClientRect();
+    if (r.bottom > button.top + .5) bad.push(`choice ${i + 1} ends at ${Math.round(r.bottom)}, button starts at ${Math.round(button.top)}`);
+    if (r.top < 0) bad.push(`choice ${i + 1} starts above the screen`);
+    if (r.top < box.top - .5 || r.bottom > box.bottom + .5) bad.push(`choice ${i + 1} spills out of the summary box`);
+    if (!e.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4))) bad.push(`choice ${i + 1} is covered at its lower edge`);
+  });
+  document.querySelectorAll('.cartline .grow > .muted').forEach((e) => { if (e.getBoundingClientRect().bottom > button.top + .5) bad.push(`note "${e.innerText.slice(0, 20)}" is not above the button`); });
+  if (!document.querySelector('.cartline .grow > .muted')) bad.push('no note on the cart line');
+  const total = document.querySelector('.checkout .total').getBoundingClientRect();
+  if (total.bottom > button.top + .5) bad.push('the total is not above the button');
+  const bar = document.querySelector('.tabbar').getBoundingClientRect();
+  if (button.bottom > bar.top + .5) bad.push('the button runs into the tab bar');
+  scrollTo(0, 0);
+  return JSON.stringify(bad);
+})()
+JS;
+
 $dialog = "document.querySelector('dialog')||document.createElement('i')";
 $sizes = [[320, 568], [360, 740], [390, 844], [430, 932], [768, 1024], [1024, 768], [1440, 900]];
+/** The two cart rules on one server and shop, at every size; $choices is the number of payment tiles expected. */
+$cartRules = static function (Browser $b, string $url, int $choices, string $what) use ($sizes, $labels, $bottom): void {
+    $wrong = [];
+    $hidden = [];
+    foreach ($sizes as [$w, $h]) {
+        $b->size($w, $h);
+        $b->open("$url/customer/#/cart");
+        if (!$b->until("document.querySelector('.checkout') && !document.querySelector('.spinner') && document.querySelectorAll('.method').length === $choices")) {
+            $wrong[] = "$w: cart with $choices choices never showed";
+            continue;
+        }
+        $b->js('document.fonts.ready.then(() => 1)');
+        foreach (json_decode($b->js($labels), true) as $problem) {
+            $wrong[] = "$w: $problem";
+        }
+        foreach (json_decode($b->js($bottom), true) as $problem) {
+            $hidden[] = "$w: $problem";
+        }
+    }
+    T::eq([], array_slice($wrong, 0, 8), "$what: labels take at most two lines, summary labels never break, no sideways scroll");
+    T::eq([], array_slice($hidden, 0, 8), "$what: at the end of the page the choices and notes are above the button");
+};
 $ready_ = "!document.querySelector('.spinner')";
 $found = [];
 $look = static function (Browser $b, string $page, int $width) use ($audit, &$found): void {
@@ -234,12 +319,29 @@ try {
         T::eq([true, true, true, true], $two, "$w: cart in two columns, centred, not stretched");
     }
 
+    T::group('D50 cart page: labels, payment choices and the confirm button');
+    $cartRules($b, $base, 2, 'shop with PromptPay');
+    // The home indicator of an iPhone: the page and the bars have to leave room for it.
+    $b->send('Emulation.setSafeAreaInsetsOverride', ['insets' => ['bottom' => 34, 'bottomMax' => 34]]);
+    $b->size(390, 844);
+    $b->open("$base/customer/#/cart");
+    $b->until("document.querySelector('.tabbar') && !document.querySelector('.spinner')");
+    T::eq(34, (int) $b->js("parseFloat(getComputedStyle(document.querySelector('.tabbar')).paddingBottom)"), 'the safe area is emulated');
+    $cartRules($b, $base, 2, 'with a 34 px safe area');
+    $b->send('Emulation.setSafeAreaInsetsOverride', ['insets' => new stdClass()]);
+    // A shop that takes no PromptPay shows the way of paying as a label and value row.
+    $plain = Fixture::shop('plain');
+    $cartWith($c, $plain);
+    $cartRules($b, $base, 0, 'shop without PromptPay');
+    $cartWith($c, $s);
+
     T::group('D49 online payment page (FakeGateway)');
     $fake = sys_get_temp_dir() . '/qim-fake-gateway-resp-' . Fixture::run() . '.json';
     @unlink($fake);
     $gw = Servers::start(8362, ['PAYMENT_MODE' => 'gateway', 'PAYMENT_GATEWAY' => 'fake', 'FAKE_GATEWAY_FILE' => $fake, 'STRIPE_WEBHOOK_SECRET' => 'whsec_test_' . bin2hex(random_bytes(16)),
         'STRIPE_SECRET_KEY' => 'sk_test_FAKE' . bin2hex(random_bytes(8)), 'RATE_LIMIT_MULTIPLIER' => '1000']);
     $cartWith($c, $s);
+    $cartRules($b, $gw, 2, 'online payment cart');
     $b->size(360, 740);
     $b->open("$gw/customer/#/cart");
     $b->until("document.querySelector('input[value=STRIPE_PROMPTPAY]')");
